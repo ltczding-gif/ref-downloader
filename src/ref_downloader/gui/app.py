@@ -28,7 +28,7 @@ from ref_downloader.export.manifest import export_manifest_json
 from ref_downloader.export.report import export_report_md
 from ref_downloader.models import RunConfig, looks_like_doi, normalize_doi
 from ref_downloader.pipeline.extract import extract_references
-from ref_downloader.pipeline.inputs import resolve_batch_inputs
+from ref_downloader.pipeline.inputs import ensure_project_input_compatible, load_project_raw, resolve_batch_inputs
 from ref_downloader.pipeline.runner import INSTITUTIONAL_PUBLISHERS, RunController
 from ref_downloader.pipeline.validate import validate_references
 from ref_downloader.publishers.registry import publisher_strategy
@@ -274,6 +274,7 @@ class RunSessionManager:
             project_dir.mkdir(parents=True, exist_ok=True)
             raw_path = project_dir / "refs_raw.json"
             val_path = project_dir / "refs_validated.json"
+            existing_raw = load_project_raw(raw_path)
 
             if resolved["mode"] == "b":
                 raw_data = resolved["refs_raw"]
@@ -284,6 +285,8 @@ class RunSessionManager:
                     cfg=self.cfg,
                     pdf_path=resolved.get("pdf_path"),
                 )
+            if existing_raw is not None:
+                ensure_project_input_compatible(existing_raw, raw_data)
             atomic_write_text(raw_path, json.dumps(raw_data, ensure_ascii=False, indent=2) + "\n")
 
             existing_val = json.loads(val_path.read_text(encoding="utf-8")) if val_path.is_file() else None
@@ -483,7 +486,7 @@ class RunSessionManager:
                 if not any(x in si_st for x in ("downloaded", "already_exists", "non_pdf_asset_saved", "not_applicable", "ignored")):
                     selected_ids.add(rid)
             elif failed_only:
-                if "failed" in pdf_st or "manual_pending" in pdf_st or "failed" in si_st:
+                if "failed" in pdf_st or "manual_pending" in pdf_st or "failed" in si_st or "manual_pending" in si_st:
                     selected_ids.add(rid)
             else:
                 if not any(x in pdf_st for x in ("downloaded", "already_exists", "ignored")):

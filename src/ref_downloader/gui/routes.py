@@ -10,13 +10,20 @@ import sys
 from pathlib import Path
 from typing import Any, Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import HTMLResponse, JSONResponse, Response, StreamingResponse
 
 from ref_downloader import APP_NAME, __version__
 from ref_downloader.cli import run_doctor_checks
 
-router = APIRouter()
+
+async def _check_browser_origin(request: Request) -> None:
+    origin = request.headers.get("origin")
+    if origin is not None and origin != f"{request.url.scheme}://{request.url.netloc}":
+        raise HTTPException(status_code=403, detail="Use the GUI from its own origin")
+
+
+router = APIRouter(dependencies=[Depends(_check_browser_origin)])
 
 _STATIC_DIR = Path(__file__).resolve().parent / "static"
 

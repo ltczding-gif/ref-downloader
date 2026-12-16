@@ -6,6 +6,8 @@ import asyncio
 import base64
 import csv
 import inspect
+import json
+from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
@@ -766,3 +768,86 @@ def test_live_observation_plos_si_chemrxiv_url_si_manual_barrier_and_httpx_fallb
     assert res["state"] == STATUS_DOWNLOADED
     assert dest_si.is_file()
 
+
+
+@pytest.mark.parametrize(
+    ("with_si", "main_only"),
+    [(False, False), (True, False), (True, True)],
+)
+def test_zotero_skip_uses_only_identified_si(tmp_path, monkeypatch, with_si, main_only):
+    from ref_downloader.zotero import dedup
+
+    ref = {"id": 1, "doi": "10.1021/test", "label": "Example", "publisher": "acs"}
+    db = tmp_path / "zotero.sqlite"
+    db.touch()
+    si = tmp_path / "article_SI.pdf"
+    attachments = [tmp_path / "article.pdf", tmp_path / "accepted-manuscript.pdf"]
+    if with_si:
+        attachments.append(si)
+    for path in attachments:
+        path.write_bytes(b"%PDF-1.7")
+    monkeypatch.setattr(dedup, "index_zotero_pdfs", lambda *a, **kw: {ref["doi"]: attachments})
+    monkeypatch.setattr(dedup, "resolve_zotero_base_dir", lambda *a: None)
+
+    cfg = Config()
+    cfg.zotero.db_path = str(db)
+    cfg.oa.enabled = False
+    project_dir = tmp_path / "project"
+    config = RunConfig(zotero_dedup="skip", oa_only=True, main_only=main_only)
+    ctrl = runner_mod.RunController(project_dir, [ref], cfg=cfg, run_config=config)
+    row = asyncio.run(ctrl.run())["rows"][0]
+
+    if with_si and not main_only:
+        assert row["si_status"].startswith("already_exists")
+        assert json.loads(row["si_paths"]) == [str(si)]
+    else:
+        assert row["si_status"] == ("skipped_zotero" if main_only else "not_attempted")
+        assert json.loads(row["si_paths"]) == []
+
+
+def test_run_waits_for_si_retry_scheduled_after_main_retry(tmp_path, monkeypatch):
+    from playwright import async_api
+
+    @asynccontextmanager
+    async def fake_playwright():
+        yield object()
+
+    fake_ctx = _FakeContext()
+    stages = []
+
+    async def get_context(self, backend):
+        return fake_ctx
+
+    async def close_all(self):
+        assert stages == ["main_pdf", "si"]
+
+    async def dispatch_main(*args, **kwargs):
+        return capture.make_attempt(STATUS_MANUAL, "transient_challenge")
+
+    async def download_si(*args, **kwargs):
+        return capture.make_attempt(STATUS_MANUAL, "transient_challenge")
+
+    async def retry_page_once(page, ctx, dest, stage, reason, ref, **kwargs):
+        stages.append(stage)
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"%PDF-1.7")
+        return capture.make_attempt(STATUS_DOWNLOADED, "ok", 1, path=str(dest))
+
+    monkeypatch.setattr(async_api, "async_playwright", fake_playwright)
+    monkeypatch.setattr(runner_mod.BrowserSessionManager, "get_context", get_context)
+    monkeypatch.setattr(runner_mod.BrowserSessionManager, "close_all", close_all)
+    cfg = Config()
+    cfg.oa.enabled = False
+    refs = [{"id": 1, "doi": "10.1021/test", "label": "Example", "publisher": "acs"}]
+    ctrl = runner_mod.RunController(
+        tmp_path, refs, cfg=cfg, run_config=RunConfig(auto_mode=True, browser_backend="edge"),
+        sso_probe_enabled=False,
+    )
+    ctrl.auto_manual_mgr.retry_wait_ms = 0
+    monkeypatch.setattr(ctrl, "_dispatch_main_pdf", dispatch_main)
+    monkeypatch.setattr(ctrl, "_download_si_for_ref", download_si)
+    monkeypatch.setattr(ctrl.auto_manual_mgr, "retry_page_once", retry_page_once)
+
+    row = asyncio.run(ctrl.run())["rows"][0]
+    assert row["si_status"].startswith("downloaded")
+    assert json.loads(row["si_paths"]) == ["si/01_Example_SI.pdf"]

@@ -27,7 +27,11 @@ playwright install msedge      # or: playwright install chromium
 
 # Configure your Crossref polite-pool email (or export REF_DOWNLOADER_MAILTO)
 cp "<SKILL_DIR>/config.example.toml" "<SKILL_DIR>/config.local.toml"
+export REF_DOWNLOADER_CONFIG="<SKILL_DIR>/config.local.toml"
 ```
+
+In PowerShell, set `$env:REF_DOWNLOADER_CONFIG = "<SKILL_DIR>/config.local.toml"`.
+To select the file for a single command, use `refdl --config "<SKILL_DIR>/config.local.toml" doctor --offline --json`.
 
 ## Mode Router
 

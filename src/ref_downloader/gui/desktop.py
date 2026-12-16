@@ -11,6 +11,7 @@ from pathlib import Path
 from typing import Any, Optional
 
 import uvicorn
+from starlette.middleware.trustedhost import TrustedHostMiddleware
 
 from ref_downloader import __version__
 from ref_downloader.gui.app import create_app
@@ -100,6 +101,8 @@ def launch_gui(
 ) -> None:
     """Launch FastAPI + SSE server and (unless *headless_server*) the isolated pywebview window."""
     app = create_app(config_path=config_path)
+    if host in {"127.0.0.1", "localhost"}:
+        app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     sock, bound_port = _bind_tcp_socket(host, port)
 
     if headless_server:

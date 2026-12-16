@@ -256,6 +256,59 @@ def test_clash_proxy_bypass_edge_cases() -> None:
 
 # ── 4. GUI FastAPI Concurrency & Security Edge Probes ─────────────────────────
 
+def test_gui_restricts_browser_requests_to_its_own_origin(tmp_path):
+    app = create_app(config_path=tmp_path / "config.toml")
+    with TestClient(app, base_url="http://127.0.0.1:8123") as client:
+        same = {"Origin": "http://127.0.0.1:8123"}
+        assert client.post("/api/pause", headers=same).status_code == 200
+        assert client.get("/api/health").status_code == 200
+        for origin in ("http://127.0.0.1:8124", "https://example.org", "null"):
+            assert client.post("/api/pause", headers={"Origin": origin}).status_code == 403
+
+
+def test_gui_preview_keeps_previous_batch_on_input_conflict(tmp_path, monkeypatch):
+    project = tmp_path / "batch"
+    project.mkdir()
+    cached = project / "refs_raw.json"
+    original = json.dumps({"references": [{"id": 1, "doi": "10.1000/first"}]})
+    cached.write_text(original, encoding="utf-8")
+    incoming = {"references": [{"id": 1, "doi": "10.1000/second"}]}
+    monkeypatch.setattr("ref_downloader.gui.app.resolve_batch_inputs", lambda *a, **kw: {
+        "mode": "b", "project_name": "batch", "refs_raw": incoming,
+    })
+    app = create_app(config_path=tmp_path / "config.toml")
+    with TestClient(app) as client, patch("ref_downloader.gui.app.validate_references") as validate:
+        res = client.post("/api/preview", json={"input": "batch.bib", "output_dir": str(tmp_path)})
+        assert res.status_code == 400
+        validate.assert_not_called()
+        assert cached.read_text(encoding="utf-8") == original
+
+
+def test_cli_and_gui_retry_pending_si_after_main_success(tmp_path):
+    from ref_downloader import cli
+    from unittest.mock import AsyncMock
+
+    refs = [{"id": 1}, {"id": 2}]
+    (tmp_path / "refs_validated.json").write_text(json.dumps({"references": refs}), encoding="utf-8")
+    store = RunStore(tmp_path)
+    try:
+        for rid, status in [(1, "manual_pending (verification)"), (2, "downloaded")]:
+            store.upsert_ref_result({"id": rid, "pdf_status": "downloaded", "si_status": status})
+    finally:
+        store.close()
+    with patch.object(cli, "RunController") as controller:
+        controller.return_value.run = AsyncMock(return_value={"rows": []})
+        assert cli.main(["retry", str(tmp_path), "--failed-only", "--json"]) == 0
+        assert controller.call_args.kwargs["run_config"].only_ids == {1}
+
+    app = create_app(config_path=tmp_path / "config.toml")
+    manager = app.state.session_manager
+    with TestClient(app) as client, patch.object(manager, "_launch_controller", return_value={}) as launch:
+        res = client.post("/api/retry", json={"project_dir": str(tmp_path), "failed_only": True})
+        assert res.status_code == 200
+        assert launch.call_args.args[2].only_ids == {1}
+
+
 def test_gui_open_path_blocks_traversal_and_malformed_json(tmp_path: Path) -> None:
     cfg_path = tmp_path / "local.toml"
     save_local_config({"crossref": {"mailto": "probe@example.com"}}, target_path=cfg_path)

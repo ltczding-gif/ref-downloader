@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import csv
+import json
 import io
 import re
 import shutil
@@ -1225,6 +1226,50 @@ def build_refs_raw_payload(
     }
 
 
+def load_project_raw(raw_path: Path) -> Optional[dict[str, Any]]:
+    if raw_path.is_file():
+        return json.loads(raw_path.read_text(encoding="utf-8"))
+    if any(raw_path.with_name(name).exists() for name in (
+        "refs_validated.json", "run_state.sqlite", "download_report.csv"
+    )):
+        raise ValueError("This project has existing results but no refs_raw.json. Choose a new output directory.")
+    return None
+
+
+def ensure_project_input_compatible(
+    existing_raw: dict[str, Any], incoming_raw: dict[str, Any]
+) -> None:
+    """Preserve the paper assigned to each existing reference ID on reruns."""
+
+    def ref_identity(ref: dict[str, Any]) -> tuple[str, ...]:
+        doi = normalize_doi(str(ref.get("doi") or ""))
+        if doi:
+            return (str(ref["id"]), doi)
+        return (
+            str(ref["id"]),
+            "",
+            *(str(ref.get(key) or "") for key in (
+                "key", "unstructured", "author", "year", "journal", "volume", "first_page",
+            )),
+        )
+
+    previous_parent = normalize_doi(str(existing_raw.get("parent_doi") or ""))
+    incoming_parent = normalize_doi(str(incoming_raw.get("parent_doi") or ""))
+    previous_refs = existing_raw.get("references", [])
+    incoming_refs = incoming_raw.get("references", [])
+    different_pdf_mode = not previous_parent and (("sources" in existing_raw) != ("sources" in incoming_raw))
+    if (
+        previous_parent != incoming_parent
+        or different_pdf_mode
+        or len(incoming_refs) < len(previous_refs)
+        or any(
+            ref_identity(previous) != ref_identity(incoming)
+            for previous, incoming in zip(previous_refs, incoming_refs)
+        )
+    ):
+        raise ValueError("Input differs from the existing project's references. Choose a new output directory.")
+
+
 def resolve_batch_inputs(
     input_value: Optional[str] = None,
     *,
@@ -1431,6 +1476,8 @@ __all__ = [
     "canonicalize_doi_input",
     "discover_papers",
     "doi_to_project_name",
+    "ensure_project_input_compatible",
+    "load_project_raw",
     "looks_like_doi",
     "lookup_title_to_doi",
     "parse_bibtex_file",

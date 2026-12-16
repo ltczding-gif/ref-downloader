@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [0.5.0] — 2026-12-15
+## [0.5.0] — 2026-12-16
 
 Major release refactoring `ref-downloader` into a modular cross-platform Python package (`src/ref_downloader/`) with a unified `refdl` / `python -m ref_downloader` CLI, zero-browser OA fast lane, 9 platform fingerprint adapters, native Mode B batch inputs, read-only Zotero SQLite deduplication, optional campus-network proxy bypass, and a lightweight offline `pywebview` + `FastAPI` desktop GUI.
 
@@ -30,6 +30,10 @@ Major release refactoring `ref-downloader` into a modular cross-platform Python 
   - `FastAPI` + `SSE` + offline single-file SPA (bundled Alpine.js v3.14.8, EN/中文 toggle, zero CDN requests) inside a `pywebview` window (or `--headless-server`) with live progress, settings drawer, diagnostics, and HITL takeover controls.
 
 ### Fixed
+- CLI runs and GUI previews preserve reference IDs when resuming a project. You can append papers in order. Choose a new output directory for a different batch or a reordered list.
+- Zotero deduplication distinguishes additional main PDFs from supplementary files and records paths for reused supplements.
+- Failed-only retries include supplements waiting for manual verification. Automatic runs finish queued supplement retries before closing the browser.
+- The local GUI checks browser request origins and limits accepted host names on the default loopback server.
 - `try_direct_pdf` HTML short-circuit: HTML responses on `.pdf`/`/pdf/` routes fall through cleanly to browser navigation when `allow_navigation=True`.
 - RSC decade URL calculation (`10.1039/c3...` maps `c` → 2010s, `b` → 2000s, `d` → 2020s, `e` → 2030s) and Silverchair hydration polling.
 - CDP capture wait race: `save_from_cdp_pdf_capture` polls through the deadline even when initial `requests` is empty.

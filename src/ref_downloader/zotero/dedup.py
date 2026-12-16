@@ -492,7 +492,6 @@ def apply_zotero_dedup(
             }
             continue
         primary_src = main_candidates[0]
-        has_si_attached = len(si_candidates) > 0 or len(z_paths) > 1
 
         dest_main, _ = ref_output_paths(ref, project_dir, layout=layout, max_id=eff_max_id)
         dest_written: Optional[Path] = None
@@ -508,9 +507,11 @@ def apply_zotero_dedup(
             skip_si = False
         else:  # skip
             skip_main = True
-            skip_si = main_only or has_si_attached
+            skip_si = main_only or bool(si_candidates)
 
         if store is not None:
+            reused_si = si_candidates if eff_mode == "skip" and not main_only else []
+            si_status = f"{STATUS_ALREADY_EXISTS} (zotero)" if reused_si else ("skipped_zotero" if skip_si else "")
             size_kb = (dest_written.stat().st_size // 1024) if (dest_written and dest_written.exists()) else (primary_src.stat().st_size // 1024)
             store.upsert_ref_result(
                 {
@@ -519,9 +520,9 @@ def apply_zotero_dedup(
                     "label": ref.get("label") or "",
                     "publisher": ref.get("publisher") or "",
                     "pdf_status": f"{STATUS_ALREADY_EXISTS} (zotero_{action}, {size_kb} KB)",
-                    "si_status": "skipped_zotero" if skip_si else "",
+                    "si_status": si_status,
                     "main_path": str(dest_written or primary_src),
-                    "si_paths": [],
+                    "si_paths": [str(path) for path in reused_si],
                     "backend_used": "zotero_dedup",
                 }
             )

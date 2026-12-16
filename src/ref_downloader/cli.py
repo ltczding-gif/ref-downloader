@@ -40,6 +40,8 @@ from ref_downloader.network import (
 )
 from ref_downloader.pipeline.extract import extract_references
 from ref_downloader.pipeline.inputs import (
+    ensure_project_input_compatible,
+    load_project_raw,
     resolve_batch_inputs,
     resolve_input as resolve_mode_a_input,
 )
@@ -483,6 +485,40 @@ def run_doctor_checks(cfg: Optional[Config] = None, *, check_apis: bool = True) 
     }
 
 
+def _resolve_raw_data(
+    resolved: dict[str, Any],
+    args: argparse.Namespace,
+    cfg: Config,
+    existing_raw: Optional[dict[str, Any]],
+    *,
+    refresh: bool,
+) -> dict[str, Any]:
+    if resolved["mode"] == "b":
+        incoming_raw = resolved["refs_raw"]
+    else:
+        parent_doi = resolved["parent_doi"]
+        if existing_raw is not None:
+            ensure_project_input_compatible(
+                existing_raw, {**existing_raw, "parent_doi": parent_doi, "sources": []}
+            )
+            if parent_doi and not refresh:
+                return existing_raw
+        pdf_arg = Path(args.pdf_path).expanduser() if args.pdf_path else resolved.get("pdf_path")
+        incoming_raw = extract_references(
+            parent_doi,
+            user_agent_from(cfg),
+            cfg=cfg,
+            pdf_path=pdf_arg,
+            resolve_unstructured=not args.no_resolve_unstructured,
+        )
+
+    if existing_raw is not None:
+        ensure_project_input_compatible(existing_raw, incoming_raw)
+        if not refresh and len(existing_raw["references"]) == len(incoming_raw["references"]):
+            return existing_raw
+    return incoming_raw
+
+
 def _handle_extract(args: argparse.Namespace, cfg: Config) -> int:
     if not args.input and not args.zotero_collection and not args.pdf_dir:
         msg = "error: provide <input>, --zotero-collection, or --pdf-dir"
@@ -522,31 +558,22 @@ def _handle_extract(args: argparse.Namespace, cfg: Config) -> int:
     project_dir.mkdir(parents=True, exist_ok=True)
     raw_path = project_dir / "refs_raw.json"
 
-    if raw_path.exists() and not args.yes:
+    existing_raw = load_project_raw(raw_path)
+    if existing_raw is not None and resolved["mode"] == "b":
+        ensure_project_input_compatible(existing_raw, resolved["refs_raw"])
+    if existing_raw is not None and not args.yes:
         if args.json or not sys.stdin.isatty():
-            err = f"{raw_path} already exists; pass --yes to overwrite."
+            err = f"{raw_path} already exists; pass --yes to refresh compatible references."
             if args.json:
                 print(json.dumps({"ok": False, "error": err}))
             else:
                 print(f"ERROR: {err}", file=sys.stderr)
             return 2
-        ans = input(f"{raw_path} already exists. Overwrite? [y/N] ").strip().lower()
+        ans = input(f"{raw_path} already exists. Refresh references? [y/N] ").strip().lower()
         if ans != "y":
             return 0
 
-    if resolved["mode"] == "b":
-        raw_payload = resolved["refs_raw"]
-    else:
-        parent_doi = resolved["parent_doi"]
-        pdf_arg = Path(args.pdf_path).expanduser() if getattr(args, "pdf_path", None) else resolved.get("pdf_path")
-        raw_payload = extract_references(
-            parent_doi,
-            user_agent_from(cfg),
-            cfg=cfg,
-            pdf_path=pdf_arg,
-            resolve_unstructured=not getattr(args, "no_resolve_unstructured", False),
-        )
-
+    raw_payload = _resolve_raw_data(resolved, args, cfg, existing_raw, refresh=True)
     atomic_write_text(raw_path, json.dumps(raw_payload, ensure_ascii=False, indent=2) + "\n")
     summary = {
         "ok": True,
@@ -664,20 +691,9 @@ def _handle_run(args: argparse.Namespace, cfg: Config) -> int:
     raw_path = project_dir / "refs_raw.json"
     validated_path = project_dir / "refs_validated.json"
 
-    if raw_path.exists() and not args.yes:
-        raw_data = _load_json_file(raw_path)
-    else:
-        if resolved["mode"] == "b":
-            raw_data = resolved["refs_raw"]
-        else:
-            pdf_arg = Path(args.pdf_path).expanduser() if getattr(args, "pdf_path", None) else resolved.get("pdf_path")
-            raw_data = extract_references(
-                resolved["parent_doi"],
-                user_agent_from(eff_cfg),
-                cfg=eff_cfg,
-                pdf_path=pdf_arg,
-                resolve_unstructured=not getattr(args, "no_resolve_unstructured", False),
-            )
+    existing_raw = load_project_raw(raw_path)
+    raw_data = _resolve_raw_data(resolved, args, eff_cfg, existing_raw, refresh=args.yes)
+    if raw_data is not existing_raw:
         atomic_write_text(raw_path, json.dumps(raw_data, ensure_ascii=False, indent=2) + "\n")
 
     existing_val = _load_json_file(validated_path) if validated_path.is_file() else None
@@ -738,7 +754,7 @@ def _handle_retry(args: argparse.Namespace, cfg: Config) -> int:
             if not any(x in si_st for x in ("downloaded", "already_exists", "non_pdf_asset_saved", "not_applicable", "ignored")):
                 selected_ids.add(rid)
         elif args.failed_only:
-            if "failed" in pdf_st or "manual_pending" in pdf_st or (not args.si_only and "failed" in si_st):
+            if "failed" in pdf_st or "manual_pending" in pdf_st or "failed" in si_st or "manual_pending" in si_st:
                 selected_ids.add(rid)
         else:
             if not any(x in pdf_st for x in ("downloaded", "already_exists", "ignored")):
@@ -991,7 +1007,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_run.add_argument("--publisher", action="append", default=None, help="Filter publisher key(s).")
     p_run.add_argument("--browser", choices=["auto", "edge", "cloak"], default=None)
     p_run.add_argument("--dry-run", action="store_true", help="Preview resolved plan without downloading.")
-    p_run.add_argument("--yes", action="store_true", help="Overwrite existing refs_raw.json without prompting.")
+    p_run.add_argument("--yes", action="store_true", help="Refresh compatible existing references.")
     p_run.add_argument("--auto", action="store_true", help="Non-interactive auto mode with async retry queue.")
     p_run.add_argument("--fail-fast", action="store_true", help="Stop on first actionable unresolved ref.")
     p_run.add_argument("--no-si", action="store_true", help="Disable SI download.")
@@ -1009,7 +1025,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_ext.add_argument("--output-dir", default="", help="Override output root directory.")
     p_ext.add_argument("--mode", choices=["auto", "a", "b"], default="auto")
     p_ext.add_argument("--single", action="store_true")
-    p_ext.add_argument("--yes", action="store_true", help="Overwrite refs_raw.json without prompting.")
+    p_ext.add_argument("--yes", action="store_true", help="Refresh compatible references without prompting.")
     p_ext.add_argument("--no-resolve-unstructured", action="store_true", help="Skip bibliographic API lookup for non-DOI citations.")
 
     # 3. validate

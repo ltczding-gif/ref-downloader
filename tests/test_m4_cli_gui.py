@@ -127,6 +127,43 @@ def test_cli_extract_validate_run_dry_status_export_json(tmp_path, capsys, monke
         assert Path(exp_res["exported"][fmt_key]).is_file()
 
 
+def test_cli_reuses_ordered_batch_and_rejects_reassigned_reference_ids(tmp_path, monkeypatch, capsys):
+    batch = tmp_path / "papers.txt"
+    output_dir = tmp_path / "out"
+    raw_path = output_dir / "papers" / "refs_raw.json"
+    args = [str(batch), "--output-dir", str(output_dir), "--json"]
+    monkeypatch.setattr(cli, "validate_references", lambda raw, **kwargs: raw)
+
+    batch.write_text("10.1000/first\n", encoding="utf-8")
+    assert cli.main(["extract", *args]) == 0
+    capsys.readouterr()
+
+    batch.write_text("10.1000/first\n10.1000/second\n", encoding="utf-8")
+    assert cli.main(["run", *args, "--dry-run", "--no-oa"]) == 0
+    assert json.loads(capsys.readouterr().out)["total_refs"] == 2
+    saved = raw_path.read_text(encoding="utf-8")
+    assert [ref["doi"] for ref in json.loads(saved)["references"]] == ["10.1000/first", "10.1000/second"]
+
+    batch.write_text("10.1000/second\n10.1000/first\n", encoding="utf-8")
+    for command in ("run", "extract"):
+        assert cli.main([command, *args, "--yes"]) == 2
+        assert "new output directory" in json.loads(capsys.readouterr().out)["error"]
+        assert raw_path.read_text(encoding="utf-8") == saved
+
+
+def test_cli_single_doi_cannot_reuse_mode_a_reference_project(tmp_path, capsys):
+    project_dir = tmp_path / "parent"
+    project_dir.mkdir()
+    raw_path = project_dir / "refs_raw.json"
+    cached = {"parent_doi": "10.1000/parent", "references": [{"id": 1, "doi": "10.1000/old"}]}
+    raw_path.write_text(json.dumps(cached), encoding="utf-8")
+
+    args = ["run", "10.1000/parent", "--single", "--output-dir", str(tmp_path), "--json"]
+    assert cli.main(args) == 2
+    assert "new output directory" in json.loads(capsys.readouterr().out)["error"]
+    assert json.loads(raw_path.read_text(encoding="utf-8")) == cached
+
+
 # ── 2. Backward-Compatible Thin Skill Wrappers ───────────────────────────────
 
 def test_skill_wrappers_preserve_v041_symbols_and_forward_flags(tmp_path, monkeypatch, capsys):

@@ -935,6 +935,7 @@ class RunController:
                             "pdf_status": stored.get("pdf_status") or f"{STATUS_ALREADY_EXISTS} (zotero_{dec.get('action', 'skip')})",
                             "si_status": stored.get("si_status") or ("skipped_zotero" if dec.get("skip_si") else "not_attempted"),
                             "main_path": stored.get("main_path") or "",
+                            "si_paths": stored.get("si_paths_json") or "[]",
                             "backend_used": "zotero_dedup",
                         }
                     )
@@ -1252,6 +1253,7 @@ class RunController:
                                         self._upsert_report_row(merged)
                                 if swept_any:
                                     await self.auto_asset_mgr.drain(self.report, wait=True)
+                                    await self.auto_manual_mgr.drain(None, self.report, wait=True)
         finally:
             if session_mgr is not None:
                 await session_mgr.close_all()
