@@ -3,63 +3,113 @@
 
 [crossref]
 # Crossref polite-pool identifier. Replace with your email — helps API priority.
-# If left as the placeholder, the wrapper prints a warning at startup.
+# If left as the placeholder, ref-downloader prints a warning at startup.
 mailto = "your.email@example.com"
 
 [zotero]
-# Optional: Zotero SQLite path. If set + file exists, the wrapper resolves DOI
-# from a PDF filename via Zotero metadata (faster than the fitz fallback).
-# Leave empty "" to disable. fitz fallback still works for any PDF.
+# Optional: Zotero SQLite path and storage folder for DOI lookup and pre-download
+# deduplication. Leave empty "" to disable.
 # Examples:
 #   Windows: db_path = "D:\\YourName\\Documents\\Zotero\\zotero.sqlite"
 #   macOS:   db_path = "/Users/you/Zotero/zotero.sqlite"
 #   Linux:   db_path = "/home/you/Zotero/zotero.sqlite"
 db_path = ""
+storage_dir = ""
+# Optional: Zotero "Linked Attachment Base Directory" used to resolve linked files
+# stored as `attachments:<relative path>`. Empty "" = auto-detect from Zotero prefs.js.
+base_attachment_path = ""
 
 [browser]
-# Edge persistent profile directory.
-# Empty = OS default (Windows: %LOCALAPPDATA%\Microsoft\Edge\User Data)
-# This tool launches that profile, so close all Edge windows before running.
+# Browser routing backend:
+#   "auto"  -> Edge primary with lazy CloakBrowser fallback on bot challenges (when installed)
+#   "edge"  -> Microsoft Edge only
+#   "cloak" -> CloakBrowser stealth Chromium primary
+backend = "auto"
+
+# Browser persistent profile directory.
+# Empty = isolated ref-downloader profile so your daily browser stays open:
+#   Windows: %LOCALAPPDATA%\ref-downloader\edge-profile
+#   macOS / Linux: ~/.local/share/ref-downloader/edge-profile
+# (Automatically falls back to Playwright's bundled Chromium if Edge is not installed.)
 edge_profile_dir = ""
-# Set to true to launch Edge with extensions disabled (useful for debugging
-# extension-induced page-load issues).
+
+# Set to true to reuse the OS default Microsoft Edge profile:
+#   Windows: %LOCALAPPDATA%\Microsoft\Edge\User Data
+#   macOS:   ~/Library/Application Support/Microsoft Edge
+#   Linux:   ~/.config/microsoft-edge
+# Requires closing all normal Edge windows before running.
+use_default_edge_profile = false
+
+# Optional: attach to an already-running Edge remote-debugging endpoint (e.g. http://127.0.0.1:9222).
+cdp_url = ""
+
+# Set to true to launch Edge with extensions disabled.
 disable_extensions = false
+
+# Optional CloakBrowser persistent profile and anti-bot behavior tuning.
+# Empty cloak_profile_dir = ~/.local/cloakbrowser/profiles/ref-downloader
+cloak_profile_dir = ""
+cloak_humanize = true
+cloak_human_preset = "default"
+cloak_proxy = ""
+cloak_geoip = false
 
 [institution]
 # Optional: institutional SSO patterns.
 # Leave all lists empty for vanilla open-internet use (no SSO at your org).
 # Adding your university's SSO host/title enables auth-redirect detection during
-# downloads, so the script knows when a paywalled link bounced you to login
-# instead of treating that as a failed PDF.
+# downloads and automatically adds auth_hosts to the direct proxy-bypass list.
 #
 # Example for a university with SSO:
 #   auth_hosts          = ["sso.your-uni.edu", "idp.your-uni.edu"]
 #   auth_url_fragments  = ["oauth", "saml", "shibboleth"]
 #   auth_page_titles    = ["Your University Single Sign-On"]
 #   auth_loading_titles = []
-#   ignored_access_dois = ["10.xxxx/yyyyy"]   # DOIs you know are paywalled
-#
-# NOTE: auth_loading_titles is ALSO consumed by the AIP/AVS publisher
-# loading-page detection path (it shares the same "Please wait" string detection
-# as some SSO loading pages). The script also bakes in a small AIP/AVS-specific
-# string that should not be removed; only add entries here if your institution
-# has SSO loading text not already covered.
-auth_hosts          = []
-auth_url_fragments  = []
-auth_page_titles    = []
+#   ignored_access_dois = ["10.xxxx/yyyyy"]
+auth_hosts = []
+auth_url_fragments = []
+auth_page_titles = []
 auth_loading_titles = []
 ignored_access_dois = []
 
 [user]
-# Optional: DOIs you have personally verified to have no supplementary
-# material. Refs with these DOIs get `si_status=not_applicable (verified_no_si)`
-# in the report instead of `not_found` — useful when re-running the same
-# project and you don't want the SI capture path to keep retrying refs you
-# already know are SI-less. Comparisons are case-insensitive.
-#
-# Example:
-#   verified_no_si_dois = [
-#       "10.1021/acs.chemrev.0c01088",
-#       "10.1039/c7sm01253e",
-#   ]
+# Optional: DOIs you have personally verified to have no supplementary material.
+# Refs with these DOIs get `si_status=not_applicable (verified_no_si)`.
 verified_no_si_dois = []
+
+[network]
+# Optional (for campus-network + local proxy / Clash users):
+# Route academic publisher domains directly (bypassing local HTTP proxies such as Clash)
+# so campus-network subscriptions connect with your institutional IP.
+# NOTE: If your organization REQUIRES an outbound corporate/campus HTTP proxy to reach
+# academic publishers, set this to false.
+bypass_clash_for_publishers = true
+
+# Proxy policy for non-bypassed metadata/OA APIs (Crossref, OpenAlex, Unpaywall, etc.):
+#   "auto"   -> honor system/environment proxy (if any; direct when no proxy is configured)
+#   "direct" -> force direct connection without proxy
+#   or explicit URL, e.g. "http://127.0.0.1:7897"
+api_proxy = "auto"
+
+# Curated academic publisher domain suffixes bypassed when bypass_clash_for_publishers = true.
+# Leave empty [] to use the built-in default list, or override/extend via extra_bypass_domains.
+publisher_bypass_domains = []
+extra_bypass_domains = []
+request_timeout_s = 30.0
+
+[oa]
+# Zero-browser Open Access fast lane before launching Playwright.
+enabled = true
+allow_accepted_version = true
+verify_pdf_metadata = true
+max_concurrency = 6
+
+[output]
+# Output directory layout: "split-si" | "per-paper" | "flat"
+default_layout = "split-si"
+download_si = true
+
+[grobid]
+# Optional local GROBID server URL for PDF reference parsing (e.g. "http://localhost:8070").
+# Leave empty "" to disable.
+url = ""

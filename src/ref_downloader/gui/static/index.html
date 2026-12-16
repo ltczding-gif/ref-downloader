@@ -1,0 +1,1224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RefDownloader</title>
+  <style>
+    :root {
+      --bg: #f4f6f9;
+      --surface: #ffffff;
+      --surface-2: #f8fafc;
+      --border: #dde3ec;
+      --text: #182230;
+      --muted: #5f6f85;
+      --primary: #1f5eff;
+      --primary-hover: #1749cc;
+      --ok: #12805c;
+      --ok-bg: #e7f6f0;
+      --warn: #b25e09;
+      --warn-bg: #fff4e5;
+      --err: #c92a2a;
+      --err-bg: #ffeaea;
+      --info: #2563eb;
+      --info-bg: #eaf2ff;
+      --shadow: 0 2px 10px rgba(15, 23, 42, 0.06);
+      --radius: 10px;
+    }
+    [x-cloak] { display: none !important; }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Segoe UI", "Microsoft YaHei", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      font-size: 14px;
+      line-height: 1.45;
+    }
+    .topbar {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      padding: 10px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      box-shadow: 0 1px 4px rgba(15, 23, 42, 0.04);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+    }
+    .steps {
+      display: flex;
+      gap: 6px;
+      background: var(--surface-2);
+      padding: 4px;
+      border-radius: 9px;
+      border: 1px solid var(--border);
+    }
+    .step-btn {
+      border: 0;
+      background: transparent;
+      color: var(--muted);
+      padding: 6px 12px;
+      border-radius: 6px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+      white-space: nowrap;
+    }
+    .step-btn.active {
+      background: var(--primary);
+      color: #fff;
+    }
+    .topbar-right {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 3px 9px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--surface-2);
+      border: 1px solid var(--border);
+      color: var(--muted);
+    }
+    .pill.ok { background: var(--ok-bg); color: var(--ok); border-color: #b7e4d3; }
+    .pill.warn { background: var(--warn-bg); color: var(--warn); border-color: #f3d2a2; }
+    .pill.err { background: var(--err-bg); color: var(--err); border-color: #f5bcbc; }
+    .pill.info { background: var(--info-bg); color: var(--info); border-color: #bfd7ff; }
+    .container {
+      max-width: 1240px;
+      margin: 18px auto;
+      padding: 0 18px 40px;
+    }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 18px;
+      box-shadow: var(--shadow);
+      margin-bottom: 16px;
+    }
+    .card h2, .card h3 {
+      margin: 0 0 12px;
+      font-size: 16px;
+    }
+    .grid-2 {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 14px;
+    }
+    .grid-3 {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 12px;
+    }
+    @media (max-width: 820px) {
+      .grid-2, .grid-3 { grid-template-columns: 1fr; }
+      .topbar { flex-wrap: wrap; }
+    }
+    label.field {
+      display: flex;
+      flex-direction: column;
+      gap: 5px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    input[type="text"], input[type="email"], input[type="number"], select, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border: 1px solid var(--border);
+      border-radius: 7px;
+      font: inherit;
+      color: var(--text);
+      background: #fff;
+    }
+    textarea { min-height: 110px; resize: vertical; font-family: Consolas, monospace; font-size: 13px; }
+    .row-inline { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .btn {
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      padding: 7px 14px;
+      border-radius: 7px;
+      cursor: pointer;
+      font-weight: 600;
+      font-size: 13px;
+    }
+    .btn:hover:not(:disabled) { background: var(--surface-2); }
+    .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    .btn-primary {
+      background: var(--primary);
+      border-color: var(--primary);
+      color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) { background: var(--primary-hover); }
+    .btn-danger {
+      background: var(--err);
+      border-color: var(--err);
+      color: #fff;
+    }
+    .btn-sm { padding: 4px 9px; font-size: 12px; }
+    .checkbox-row {
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 13px;
+      cursor: pointer;
+      color: var(--text);
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 13px;
+    }
+    th, td {
+      text-align: left;
+      padding: 8px 10px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: middle;
+    }
+    th {
+      background: var(--surface-2);
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 700;
+      position: sticky;
+      top: 0;
+    }
+    .table-wrap {
+      max-height: 460px;
+      overflow: auto;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+    .progress-track {
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: #e6ebf3;
+      overflow: hidden;
+      margin: 8px 0 12px;
+    }
+    .progress-fill {
+      height: 100%;
+      background: linear-gradient(90deg, var(--primary), #12805c);
+      transition: width 0.25s ease;
+    }
+    .hitl-card {
+      border: 2px solid #f59f00;
+      background: #fffbeb;
+      border-radius: var(--radius);
+      padding: 14px 16px;
+      margin-bottom: 16px;
+      box-shadow: var(--shadow);
+    }
+    .drawer-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(15, 23, 42, 0.42);
+      z-index: 40;
+      display: flex;
+      justify-content: flex-end;
+    }
+    .drawer {
+      width: min(640px, 96vw);
+      height: 100%;
+      background: var(--surface);
+      padding: 20px;
+      overflow-y: auto;
+      box-shadow: -4px 0 24px rgba(15, 23, 42, 0.18);
+    }
+    .log-box {
+      background: #0f172a;
+      color: #dbeafe;
+      font-family: Consolas, monospace;
+      font-size: 12px;
+      padding: 12px;
+      border-radius: 8px;
+      max-height: 220px;
+      overflow: auto;
+      white-space: pre-wrap;
+    }
+    .muted { color: var(--muted); font-size: 12px; }
+    .error-banner {
+      background: var(--err-bg);
+      color: var(--err);
+      border: 1px solid #f5bcbc;
+      padding: 10px 14px;
+      border-radius: 8px;
+      margin-bottom: 12px;
+    }
+  </style>
+  <script defer src="/static/alpine.min.js"></script>
+</head>
+<body x-data="refApp()">
+  <!-- Persistent Topbar -->
+  <header class="topbar">
+    <div class="brand">
+      <span>RefDownloader</span>
+      <span class="pill info" x-text="'v' + (state.version || '0.5.0')"></span>
+    </div>
+
+    <nav class="steps">
+      <button class="step-btn" :class="{ active: step === 1 }" @click="step = 1" x-text="t('1. Input', '1. 输入设置')"></button>
+      <button class="step-btn" :class="{ active: step === 2 }" @click="step = 2" x-text="t('2. Preview & Filter', '2. 列表预览与筛选')"></button>
+      <button class="step-btn" :class="{ active: step === 3 }" @click="step = 3" x-text="t('3. Live Download', '3. 实时下载与接管')"></button>
+    </nav>
+
+    <div class="topbar-right">
+      <span class="pill" :class="cfg.browser?.use_default_edge_profile ? 'warn' : 'ok'"
+            x-text="cfg.browser?.use_default_edge_profile ? 'Browser: Default' : 'Browser: Isolated'"></span>
+      <span class="pill" :class="cfg.network?.bypass_clash_for_publishers ? 'ok' : 'warn'"
+            x-text="cfg.network?.bypass_clash_for_publishers ? 'Direct Publisher Bypass: ON' : 'Direct Publisher Bypass: OFF'"></span>
+      <span class="pill" :class="sseConnected ? 'ok' : 'warn'"
+            x-text="sseConnected ? 'SSE Live' : 'SSE Reconnecting'"></span>
+      <button class="btn btn-sm" @click="toggleLang()" x-text="lang === 'zh' ? 'EN' : '中文'"></button>
+      <button class="btn btn-sm" @click="openSettings()" x-text="t('⚙ Settings / Doctor', '⚙ 设置 / Doctor')"></button>
+    </div>
+  </header>
+
+  <main class="container">
+    <template x-if="errorMessage">
+      <div class="error-banner" x-text="errorMessage"></div>
+    </template>
+
+    <!-- View 1: Task Config -->
+    <section x-show="step === 1" class="card">
+      <h2 x-text="t('1. Input & Mode Configuration', '1. 任务输入与模式配置')"></h2>
+      <div class="row-inline" style="margin-bottom: 12px;">
+        <span class="muted" x-text="t('Mode:', '执行模式：')"></span>
+        <label class="checkbox-row"><input type="radio" value="auto" x-model="form.mode"> <span x-text="t('Auto-detect', 'Auto 自动判定')"></span></label>
+        <label class="checkbox-row"><input type="radio" value="a" x-model="form.mode"> <span x-text="t('Mode A (All references of one paper)', 'Mode A（单篇论文的全部参考文献）')"></span></label>
+        <label class="checkbox-row"><input type="radio" value="b" x-model="form.mode"> <span x-text="t('Mode B (Custom batch / list)', 'Mode B（自定义批次 / 列表）')"></span></label>
+        <label class="checkbox-row" style="margin-left: 12px;"><input type="checkbox" x-model="form.single"> <span x-text="t('Single paper only (no ref expansion)', '单篇下载（不展开参考文献）')"></span></label>
+      </div>
+
+      <label class="field" style="margin-bottom: 12px;">
+        <span x-text="t('DOI / PDF path / .bib / .ris / .txt / arXiv: / PMID: / batch list', '输入 DOI / PDF 路径 / .bib / .ris / .txt / arXiv: / PMID: / 批量列表')"></span>
+        <textarea x-model="form.input"
+                  :placeholder="t('e.g. 10.1021/jacs.5c05017, a local PDF/.bib/.ris path, or multiline DOI / arXiv:2401.12345 / PMID:...', '例如：10.1021/jacs.5c05017 或本地 PDF/.bib/.ris 路径，或多行 DOI / arXiv:2401.12345 / PMID:...')"></textarea>
+      </label>
+
+      <div class="row-inline" style="margin-bottom: 14px;">
+        <button class="btn" @click="pickInputFile()" x-text="t('Choose File (PDF / BibTeX / RIS / TXT)', '选择本地文件 (PDF / BibTeX / RIS / TXT)')"></button>
+        <button class="btn" @click="pickPdfDir()" x-text="t('Choose PDF Folder', '选择 PDF 目录')"></button>
+        <button class="btn" @click="pickOutputDir()" x-text="t('Choose Output Folder', '选择输出目录')"></button>
+      </div>
+
+      <div class="grid-3" style="margin-bottom: 14px;">
+        <label class="field">
+          <span x-text="t('Zotero Collection (optional)', 'Zotero Collection 名称（可选）')"></span>
+          <input type="text" x-model="form.zotero_collection" :placeholder="t('e.g. My Collection', '例如：My Collection')" />
+        </label>
+        <label class="field">
+          <span x-text="t('PDF Directory Path (optional)', 'PDF 文件夹路径（可选）')"></span>
+          <input type="text" x-model="form.pdf_dir" :placeholder="t('Scan PDFs in folder', '扫描文件夹内 PDF')" />
+        </label>
+        <label class="field">
+          <span x-text="t('Custom Output Root (optional)', '自定义输出根目录（可选）')"></span>
+          <input type="text" x-model="form.output_dir" :placeholder="t('Default: cwd or beside input PDF', '默认：当前目录或 PDF 同级目录')" />
+        </label>
+      </div>
+
+      <div class="grid-3" style="margin-bottom: 14px;">
+        <label class="field">
+          <span x-text="t('Output Layout', '输出目录布局 (Layout)')"></span>
+          <select x-model="form.layout">
+            <option value="split-si">split-si (main/ + si/)</option>
+            <option value="per-paper">per-paper</option>
+            <option value="flat">flat</option>
+          </select>
+        </label>
+        <label class="field">
+          <span x-text="t('Zotero SQLite Dedup', 'Zotero SQLite 预去重')"></span>
+          <select x-model="form.zotero_dedup">
+            <option value="none">none</option>
+            <option value="skip">skip</option>
+            <option value="si-only">si-only</option>
+            <option value="link">link</option>
+            <option value="copy">copy</option>
+          </select>
+        </label>
+        <label class="field">
+          <span x-text="t('Browser Backend', '浏览器后端')"></span>
+          <select x-model="form.browser_backend">
+            <option value="auto">auto (Edge/Chromium + optional Cloak)</option>
+            <option value="edge">edge (isolated profile)</option>
+            <option value="cloak">cloak (CloakBrowser)</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="row-inline" style="gap: 18px; margin-bottom: 16px;">
+        <label class="checkbox-row"><input type="checkbox" x-model="form.enable_oa"> <span x-text="t('Enable Zero-Browser OA Fast Lane', '启用零浏览器 OA 快车道')"></span></label>
+        <label class="checkbox-row"><input type="checkbox" x-model="form.download_si"> <span x-text="t('Download Supporting Information (SI)', '同时下载 Supporting Information (SI)')"></span></label>
+        <label class="checkbox-row"><input type="checkbox" x-model="form.oa_only"> <span x-text="t('OA Only (skip browser)', '仅 OA 下载（跳过浏览器）')"></span></label>
+        <label class="checkbox-row"><input type="checkbox" x-model="form.auto_mode"> <span x-text="t('Unattended Auto Mode', '无人值守 Auto 模式')"></span></label>
+        <label class="checkbox-row"><input type="checkbox" x-model="form.fail_fast"> <span x-text="t('Fail-Fast on first error', 'Fail-Fast 遇错即停')"></span></label>
+      </div>
+
+      <div class="row-inline">
+        <button class="btn btn-primary" :disabled="previewLoading" @click="runPreview()">
+          <span x-text="previewLoading ? t('Resolving & Validating...', '正在解析与验证...') : t('Resolve & Preview', '解析与预览 (Preview)')"></span>
+        </button>
+      </div>
+    </section>
+
+    <!-- View 2: Preview & Filter Table -->
+    <section x-show="step === 2" class="card">
+      <div class="row-inline" style="justify-content: space-between; margin-bottom: 10px;">
+        <div>
+          <h2 style="margin-bottom: 4px;" x-text="t('2. Preview & Filter', '2. 列表预览与筛选')"></h2>
+          <div class="muted">
+            <span x-text="t('Project:', '项目目录：')"></span> <code x-text="preview.project_dir || t('Not resolved', '未解析')"></code> ·
+            <strong x-text="(preview.refs || []).length"></strong> <span x-text="t('refs', '篇')"></span> ·
+            <span x-text="t('Est.', '预计耗时')"></span> <strong x-text="(preview.estimated_seconds || 0) + 's'"></strong>
+          </div>
+        </div>
+        <div class="row-inline">
+          <button class="btn btn-sm" @click="selectAllPreview(true)" x-text="t('Select Filtered', '全选当前筛选')"></button>
+          <button class="btn btn-sm" @click="selectAllPreview(false)" x-text="t('Deselect Filtered', '取消全选')"></button>
+          <button class="btn btn-primary" :disabled="selectedPreviewIds.length === 0 || state.run_state === 'running'" @click="startRun()">
+            <span x-text="t('Start Download', '开始下载')"></span> (<span x-text="selectedPreviewIds.length"></span>)
+          </button>
+        </div>
+      </div>
+
+      <div class="grid-3" style="margin-bottom: 12px;">
+        <label class="field">
+          <span>筛选出版商</span>
+          <select x-model="filters.publisher">
+            <option value="">全部出版商</option>
+            <template x-for="pub in availablePublishers" :key="pub">
+              <option :value="pub" x-text="pub"></option>
+            </template>
+          </select>
+        </label>
+        <label class="field">
+          <span>年份过滤（如 2020 或 2018-2024）</span>
+          <input type="text" x-model="filters.year" placeholder="全部年份" />
+        </label>
+        <label class="field">
+          <span>状态筛选</span>
+          <select x-model="filters.kind">
+            <option value="all">全部文献</option>
+            <option value="missing">仅未落盘 (Missing on Disk)</option>
+            <option value="oa">仅 OA 可用</option>
+          </select>
+        </label>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th style="width: 36px;">选</th>
+              <th style="width: 48px;">ID</th>
+              <th>Label / 标题</th>
+              <th style="width: 95px;">出版商</th>
+              <th style="width: 65px;">年份</th>
+              <th style="width: 210px;">标签 (OA / Zotero / Disk / Tier)</th>
+            </tr>
+          </thead>
+          <tbody>
+            <template x-for="ref in filteredPreviewRefs" :key="ref.id">
+              <tr>
+                <td><input type="checkbox" :value="ref.id" x-model.number="selectedPreviewIds" /></td>
+                <td x-text="ref.id"></td>
+                <td>
+                  <div><strong x-text="ref.label"></strong> <span class="muted" x-text="ref.doi || 'no-doi'"></span></div>
+                  <div class="muted" x-text="(ref.title || '').slice(0, 110)"></div>
+                </td>
+                <td x-text="ref.publisher"></td>
+                <td x-text="ref.year || '—'"></td>
+                <td>
+                  <div class="row-inline" style="gap: 4px;">
+                    <span class="pill ok" x-show="ref.oa_available" x-text="ref.oa_source || 'OA'"></span>
+                    <span class="pill info" x-show="ref.in_zotero">In Zotero</span>
+                    <span class="pill ok" x-show="ref.on_disk">On Disk</span>
+                    <span class="pill" x-text="ref.tier || 'standard'"></span>
+                  </div>
+                </td>
+              </tr>
+            </template>
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <!-- View 3: Live Console & HITL -->
+    <section x-show="step === 3">
+      <!-- Fixed top HITL Takeover Card -->
+      <template x-if="activeHitl">
+        <div class="hitl-card">
+          <div class="row-inline" style="justify-content: space-between; margin-bottom: 8px;">
+            <div>
+              <strong>需要人工接管 (HITL)：</strong>
+              <span x-text="activeHitl.message || activeHitl.hitl_kind"></span>
+              <span class="pill warn" x-show="activeHitl.publisher" x-text="activeHitl.publisher"></span>
+            </div>
+            <div class="row-inline">
+              <template x-if="activeHitlFirstRefId">
+                <button class="btn btn-sm" @click="focusRef(activeHitlFirstRefId)">切换到浏览器标签页</button>
+              </template>
+              <button class="btn btn-sm btn-primary" @click="resolveHitl(activeHitl.request_id, activeHitl.hitl_kind === 'sso_login' ? 'continue' : 'retry')">
+                验证完成，继续
+              </button>
+              <button class="btn btn-sm" @click="resolveHitl(activeHitl.request_id, 'skip')">稍后/跳过</button>
+            </div>
+          </div>
+          <template x-if="activeHitl.items && activeHitl.items.length">
+            <div class="muted">
+              <template x-for="it in activeHitl.items" :key="it.id">
+                <div>
+                  [<span x-text="it.id"></span>] <strong x-text="it.label"></strong> — <span x-text="it.reason"></span>
+                  <button class="btn btn-sm" style="margin-left: 6px;" @click="focusRef(it.id)">聚焦标签</button>
+                </div>
+              </template>
+            </div>
+          </template>
+        </div>
+      </template>
+
+      <div class="card">
+        <div class="row-inline" style="justify-content: space-between;">
+          <div>
+            <h2 style="margin-bottom: 4px;" x-text="t('3. Live Download Console', '3. 实时下载控制台')"></h2>
+            <div class="muted">
+              <span x-text="t('State:', '状态：')"></span> <strong x-text="state.run_state"></strong> ·
+              <span x-text="t('Done:', '已完成')"></span> <strong x-text="progressCounts.done"></strong> / <strong x-text="progressCounts.total"></strong>
+              (<span x-text="t('OK', '成功')"></span> <span x-text="progressCounts.ok"></span> · <span x-text="t('Manual', '待人工')"></span> <span x-text="progressCounts.manual"></span> · <span x-text="t('Failed', '失败')"></span> <span x-text="progressCounts.failed"></span>)
+            </div>
+          </div>
+          <div class="row-inline">
+            <button class="btn btn-sm" x-show="state.run_state === 'running'" @click="pauseRun()" x-text="t('Pause', '暂停')"></button>
+            <button class="btn btn-sm btn-primary" x-show="state.run_state === 'paused'" @click="resumeRun()" x-text="t('Resume', '恢复')"></button>
+            <button class="btn btn-sm btn-danger" x-show="state.run_state === 'running' || state.run_state === 'paused'" @click="stopRun()" x-text="t('Stop', '停止')"></button>
+          </div>
+        </div>
+
+        <div class="progress-track">
+          <div class="progress-fill" :style="'width:' + progressPercent + '%'"></div>
+        </div>
+
+        <!-- Per-publisher summary -->
+        <div class="row-inline" style="margin-bottom: 12px; gap: 6px;">
+          <template x-for="(cnt, pub) in publisherCounts" :key="pub">
+            <span class="pill" x-text="pub + ': ' + cnt.ok + '/' + cnt.total"></span>
+          </template>
+        </div>
+
+        <div class="table-wrap" style="margin-bottom: 14px;">
+          <table>
+            <thead>
+              <tr>
+                <th style="width: 46px;">ID</th>
+                <th>Label / DOI</th>
+                <th style="width: 90px;">出版商</th>
+                <th style="width: 170px;">主文 PDF</th>
+                <th style="width: 170px;">SI 附件</th>
+                <th style="width: 110px;">通道 / 后端</th>
+                <th style="width: 190px;">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              <template x-for="row in sortedRunRows" :key="row.id">
+                <tr>
+                  <td x-text="row.id"></td>
+                  <td>
+                    <strong x-text="row.label"></strong>
+                    <div class="muted" x-text="row.doi"></div>
+                  </td>
+                  <td x-text="row.publisher"></td>
+                  <td>
+                    <span class="pill" :class="statusClass(row.pdf_status)" x-text="row.pdf_status"></span>
+                  </td>
+                  <td>
+                    <span class="pill" :class="statusClass(row.si_status)" x-text="row.si_status || '—'"></span>
+                  </td>
+                  <td class="muted" x-text="row.oa_source || row.backend_used || '—'"></td>
+                  <td>
+                    <div class="row-inline" style="gap: 4px;">
+                      <button class="btn btn-sm" x-show="row.main_path" @click="openPath(row.main_path)">打开 PDF</button>
+                      <button class="btn btn-sm" x-show="row.doi" @click="markNoSi(row.doi)">标记无 SI</button>
+                      <button class="btn btn-sm" x-show="(row.pdf_status || '').includes('manual_pending')" @click="focusRef(row.id)">聚焦</button>
+                    </div>
+                  </td>
+                </tr>
+              </template>
+            </tbody>
+          </table>
+        </div>
+
+        <!-- Post-run actions -->
+        <div class="row-inline" style="justify-content: space-between; margin-bottom: 12px;">
+          <div class="row-inline">
+            <button class="btn" :disabled="state.run_state === 'running'" @click="retryWithCloak()"
+                    x-text="doctorResult?.cloakbrowser?.available ? t('Retry Failed (CloakBrowser)', '使用 CloakBrowser 重试失败项') : t('Retry Failed', '重试失败项')"></button>
+            <button class="btn" @click="exportOutputs(['zotero-rdf'])" x-text="t('Export Zotero RDF', '导出 Zotero RDF')"></button>
+            <button class="btn" @click="exportOutputs(['zotero-rdf','bib','ris','md','json'])" x-text="t('Export All Manifests', '导出全部清单')"></button>
+            <button class="btn" x-show="state.project_dir" @click="openPath(state.project_dir)" x-text="t('Open Output Folder', '打开输出文件夹')"></button>
+          </div>
+          <button class="btn btn-sm" @click="showLogs = !showLogs" x-text="showLogs ? t('Hide Logs', '收起日志') : t('Show Live Logs (' + logs.length + ')', '展开实时日志 (' + logs.length + ')')"></button>
+        </div>
+
+        <div x-show="showLogs" class="log-box" x-text="logs.join('\n')"></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- View 4: Settings Drawer + Doctor -->
+  <div x-show="showSettings" x-cloak class="drawer-backdrop" @click.self="showSettings = false">
+    <aside class="drawer">
+            <div class="row-inline" style="justify-content: space-between; margin-bottom: 14px;">
+        <h2 style="margin: 0;" x-text="t('Settings & Doctor', '设置与环境诊断 (Settings & Doctor)')"></h2>
+        <button class="btn btn-sm" @click="showSettings = false" x-text="t('Close', '关闭')"></button>
+      </div>
+      <template x-if="errorMessage">
+        <div class="error-banner" style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+          <span x-text="errorMessage"></span>
+          <button class="btn btn-sm" @click="errorMessage = ''">×</button>
+        </div>
+      </template>
+
+      <div class="grid-2" style="margin-bottom: 12px;">
+        <label class="field">
+          <span>[crossref].mailto（礼貌池邮箱）</span>
+          <input type="email" x-model="settingsForm.crossref_mailto" />
+        </label>
+        <label class="field">
+          <span>[browser].backend</span>
+          <select x-model="settingsForm.browser_backend">
+            <option value="auto">auto</option>
+            <option value="edge">edge</option>
+            <option value="cloak">cloak</option>
+          </select>
+        </label>
+      </div>
+
+      <label class="field" style="margin-bottom: 10px;">
+        <span>[zotero].db_path（zotero.sqlite 路径）</span>
+        <div class="row-inline">
+          <input type="text" style="flex: 1;" x-model="settingsForm.zotero_db_path" />
+          <button class="btn btn-sm" @click="pickZoteroDb()">浏览</button>
+        </div>
+      </label>
+
+      <label class="field" style="margin-bottom: 10px;">
+        <span>[zotero].base_attachment_path（链接附件根目录，留空 = 自动读取 prefs.js）</span>
+        <input type="text" x-model="settingsForm.zotero_base_attachment_path" placeholder="留空自动探测 Zotero Linked Attachment Base Directory" />
+      </label>
+
+      <label class="field" style="margin-bottom: 10px;">
+        <span>[browser].edge_profile_dir（留空 = 隔离默认配置）</span>
+        <input type="text" x-model="settingsForm.edge_profile_dir" />
+      </label>
+
+      <div class="row-inline" style="gap: 16px; margin-bottom: 12px;">
+        <label class="checkbox-row"><input type="checkbox" x-model="settingsForm.use_default_edge_profile"> <span x-text="t('Use OS default Edge profile', '使用系统默认 Edge 配置')"></span></label>
+        <label class="checkbox-row"><input type="checkbox" x-model="settingsForm.disable_extensions"> <span x-text="t('Disable browser extensions', '禁用浏览器扩展')"></span></label>
+        <label class="checkbox-row"><input type="checkbox" x-model="settingsForm.bypass_clash"> <span x-text="t('Direct publisher bypass (optional proxy bypass)', '出版商直连绕过代理（可选）')"></span></label>
+        <label class="checkbox-row"><input type="checkbox" x-model="settingsForm.oa_enabled"> <span x-text="t('Enable OA fast lane', '启用 OA 快车道')"></span></label>
+      </div>
+
+      <label class="field" style="margin-bottom: 10px;">
+        <span>[network].api_proxy（auto / direct / http://127.0.0.1:7897）</span>
+        <input type="text" x-model="settingsForm.api_proxy" />
+      </label>
+
+      <div class="grid-2" style="margin-bottom: 12px;">
+        <label class="field">
+          <span>[institution].auth_hosts（每行一个）</span>
+          <textarea style="min-height: 70px;" x-model="settingsForm.auth_hosts_text"></textarea>
+        </label>
+        <label class="field">
+          <span>[user].verified_no_si_dois（每行一个 DOI）</span>
+          <textarea style="min-height: 70px;" x-model="settingsForm.verified_no_si_text"></textarea>
+        </label>
+      </div>
+
+      <div class="row-inline" style="margin-bottom: 18px;">
+        <button class="btn btn-primary" @click="saveSettings()" x-text="t('Save Settings (config.local.toml)', '保存配置 (config.local.toml)')"></button>
+        <button class="btn" :disabled="doctorLoading" @click="runDoctor()">
+          <span x-text="doctorLoading ? t('Running Doctor...', '诊断中...') : t('Run Diagnostics (Doctor)', '运行环境诊断 (Doctor)')"></span>
+        </button>
+      </div>
+
+      <template x-if="doctorResult">
+        <div class="card" style="background: var(--surface-2); margin-bottom: 0;">
+          <h3>Doctor 诊断报告</h3>
+          <div class="muted" style="line-height: 1.7;">
+            <div>Python: <strong x-text="doctorResult.python?.version"></strong></div>
+            <div>Playwright: <strong x-text="doctorResult.playwright?.installed ? doctorResult.playwright?.version : '未安装'"></strong></div>
+            <div>Edge 二进制: <strong x-text="doctorResult.edge?.binary || '未找到'"></strong></div>
+            <div>隔离配置锁: <strong x-text="doctorResult.edge?.isolated_profile?.locked ? '已锁定' : '可用'"></strong></div>
+            <div>CloakBrowser: <strong x-text="doctorResult.cloakbrowser?.available ? t('Available', '可用') : t('Not installed (optional)', '未安装（可选）')"></strong></div>
+            <div>Direct Publisher Bypass: <strong x-text="formatProxyBypassSummary(doctorResult.network)"></strong></div>
+            <div>API Proxy: <strong x-text="doctorResult.network?.resolved_api_proxy"></strong></div>
+            <div>Zotero SQLite: <strong x-text="doctorResult.zotero?.readable ? ('可读 (' + doctorResult.zotero?.item_count + ' 条)') : (doctorResult.zotero?.configured ? '不可读' : '未配置')"></strong></div>
+            <template x-for="api in (doctorResult.apis || [])" :key="api.name">
+              <div>
+                API <span x-text="api.name"></span>:
+                <strong x-text="api.reachable ? ('HTTP ' + api.status_code) : (api.error || '不可达')"></strong>
+              </div>
+            </template>
+          </div>
+        </div>
+      </template>
+    </aside>
+  </div>
+
+  <script>
+    function refApp() {
+      return {
+        lang: (() => {
+          try {
+            const saved = localStorage.getItem("refdl_lang");
+            if (saved === "en" || saved === "zh") return saved;
+          } catch (e) {}
+          return (navigator.language || "").toLowerCase().startsWith("zh") ? "zh" : "en";
+        })(),
+        step: 1,
+        sseConnected: false,
+        showSettings: false,
+        showLogs: true,
+        previewLoading: false,
+        doctorLoading: false,
+        errorMessage: "",
+        state: { version: "0.5.0", run_state: "idle", project_dir: "" },
+        cfg: {},
+        preview: { project_dir: "", refs: [], estimated_seconds: 0 },
+        selectedPreviewIds: [],
+        filters: { publisher: "", year: "", kind: "all" },
+        runRowsMap: {},
+        activeHitl: null,
+        logs: [],
+        doctorResult: null,
+        form: {
+          mode: "auto",
+          single: false,
+          input: "",
+          zotero_collection: "",
+          pdf_dir: "",
+          output_dir: "",
+          layout: "split-si",
+          zotero_dedup: "none",
+          browser_backend: "auto",
+          enable_oa: true,
+          download_si: true,
+          oa_only: false,
+          auto_mode: false,
+          fail_fast: false,
+        },
+        settingsForm: {
+          crossref_mailto: "",
+          zotero_db_path: "",
+          zotero_base_attachment_path: "",
+          browser_backend: "auto",
+          edge_profile_dir: "",
+          use_default_edge_profile: false,
+          disable_extensions: false,
+          bypass_clash: true,
+          api_proxy: "auto",
+          oa_enabled: true,
+          auth_hosts_text: "",
+          verified_no_si_text: "",
+        },
+
+        _es: null,
+        _lastRunKey: "",
+
+        t(en, zh) {
+          return this.lang === "zh" ? zh : en;
+        },
+
+        toggleLang() {
+          this.lang = this.lang === "zh" ? "en" : "zh";
+          try { localStorage.setItem("refdl_lang", this.lang); } catch (e) {}
+          document.documentElement.lang = this.lang === "zh" ? "zh-CN" : "en";
+        },
+
+        formatProxyBypassSummary(net) {
+          if (!net) return "—";
+          let s = (net.bypass_clash_for_publishers ? "ON" : "OFF") + " (" + (net.bypass_domain_count || 0) + " domains)";
+          const extras = [];
+          if (net.clash_port_7897_open) extras.push("local proxy :7897");
+          if (net.mihomo_tun_adapter?.present) extras.push("TUN active");
+          if (extras.length) s += " [" + extras.join(", ") + "]";
+          return s;
+        },
+
+        _setRowsForRun(runKey, rows) {
+          if (runKey && runKey === this._lastRunKey) return;
+          if (runKey) this._lastRunKey = runKey;
+          const m = {};
+          if (Array.isArray(rows)) {
+            rows.forEach((r) => { m[r.id] = r; });
+          }
+          this.runRowsMap = m;
+        },
+
+        async init() {
+          await this.loadConfig({ syncForm: true });
+          this.connectSSE();
+        },
+
+        async loadConfig(opts = {}) {
+          const syncForm = opts.syncForm !== false;
+          try {
+            const resp = await fetch("/api/config");
+            const data = await resp.json();
+            this.cfg = data.config || {};
+            if (syncForm) {
+              this.form.layout = this.cfg.output?.default_layout || "split-si";
+              this.form.download_si = this.cfg.output?.download_si ?? true;
+              this.form.browser_backend = this.cfg.browser?.backend || "auto";
+              this.form.enable_oa = this.cfg.oa?.enabled ?? true;
+            }
+            this.syncSettingsForm();
+          } catch (e) {
+            this.errorMessage = "加载配置失败: " + e;
+          }
+        },
+
+        syncSettingsForm() {
+          this.settingsForm = {
+            crossref_mailto: this.cfg.crossref?.mailto || "",
+            zotero_db_path: this.cfg.zotero?.db_path || "",
+            zotero_base_attachment_path: this.cfg.zotero?.base_attachment_path || "",
+            browser_backend: this.cfg.browser?.backend || "auto",
+            edge_profile_dir: this.cfg.browser?.edge_profile_dir || "",
+            use_default_edge_profile: !!this.cfg.browser?.use_default_edge_profile,
+            disable_extensions: !!this.cfg.browser?.disable_extensions,
+            bypass_clash: this.cfg.network?.bypass_clash_for_publishers ?? true,
+            api_proxy: this.cfg.network?.api_proxy || "auto",
+            oa_enabled: this.cfg.oa?.enabled ?? true,
+            auth_hosts_text: (this.cfg.institution?.auth_hosts || []).join("\n"),
+            verified_no_si_text: (this.cfg.user?.verified_no_si_dois || []).join("\n"),
+          };
+        },
+
+        connectSSE() {
+          if (this._es) {
+            try { this._es.close(); } catch (e) {}
+            this._es = null;
+          }
+          const es = new EventSource("/api/events");
+          this._es = es;
+          es.onopen = () => { this.sseConnected = true; };
+          es.onerror = () => { this.sseConnected = false; };
+          es.addEventListener("state", (ev) => {
+            const snap = JSON.parse(ev.data);
+            this.state = snap;
+            if (snap.run_id) {
+              this._lastRunKey = `${snap.project_dir || ""}::${snap.run_id}`;
+            }
+            if (Array.isArray(snap.rows)) {
+              const m = {};
+              snap.rows.forEach((r) => { m[r.id] = r; });
+              this.runRowsMap = m;
+            }
+            if (Array.isArray(snap.pending_hitl_details) && snap.pending_hitl_details.length) {
+              this.activeHitl = snap.pending_hitl_details[0];
+            } else if (!snap.pending_hitl || snap.pending_hitl.length === 0) {
+              this.activeHitl = null;
+            }
+          });
+          const handleEvt = (ev) => {
+            const evt = JSON.parse(ev.data);
+            const prefix = evt.ref_id ? `[#${evt.ref_id} ${evt.label || ""}] ` : "";
+            this.logs.push(`${evt.timestamp || ""} ${prefix}${evt.stage}/${evt.action}: ${evt.result} ${evt.detail || ""}`.trim());
+            if (this.logs.length > 400) this.logs.shift();
+            if (evt.action === "ref_update" && evt.row) {
+              this.runRowsMap = { ...this.runRowsMap, [evt.row.id]: evt.row };
+            } else if (evt.action === "hitl_required") {
+              this.activeHitl = evt;
+            } else if (evt.action === "hitl_resolved") {
+              const decision = evt.decision || evt.result || evt.action || "";
+              if (this.activeHitl && (!evt.request_id || this.activeHitl.request_id === evt.request_id)) {
+                this.activeHitl = null;
+              }
+              if (decision) {
+                this.logs.push(`HITL resolved: ${decision}`);
+              }
+            } else if (evt.action === "run_started") {
+              this.state.run_state = "running";
+              if (evt.project_dir) this.state.project_dir = evt.project_dir;
+              const runKey = `${evt.project_dir || ""}::${evt.run_id || ""}`;
+              this._setRowsForRun(runKey, evt.rows);
+            } else if (evt.action === "run_finished") {
+              this.state.run_state = evt.result || "completed";
+              this.activeHitl = null;
+            } else if (evt.action === "run_error") {
+              this.state.run_state = "error";
+              this.errorMessage = evt.detail || "运行出错";
+              this.activeHitl = null;
+            } else if (evt.action === "stop") {
+              this.state.run_state = "stopped";
+            } else if (evt.action === "pause") {
+              this.state.run_state = "paused";
+            } else if (evt.action === "resume") {
+              this.state.run_state = "running";
+            }
+          };
+          [
+            "ref_update", "hitl_required", "hitl_resolved", "run_started", "run_finished", "run_error",
+            "pause", "resume", "stop", "download", "fallback", "tripped", "start", "check_existing",
+            "barrier", "auth_required", "cooldown_wait", "direct_pdf", "meta_pdf", "click_pdf",
+            "viewer", "si", "error", "preserve_manual_page", "auto_manual_retry_scheduled",
+            "auto_manual_retry_complete", "heat", "browser_switch", "launch", "restart"
+          ].forEach((name) => {
+            es.addEventListener(name, handleEvt);
+          });
+          es.onmessage = handleEvt;
+        },
+
+        async pickInputFile() {
+          if (window.pywebview?.api?.pick_file) {
+            const p = await window.pywebview.api.pick_file("选择文献或列表文件");
+            if (p) this.form.input = p;
+          } else {
+            this.errorMessage = "当前为无头浏览器模式，请直接粘贴本地文件绝对路径或 DOI。";
+          }
+        },
+        async pickPdfDir() {
+          if (window.pywebview?.api?.pick_folder) {
+            const p = await window.pywebview.api.pick_folder("选择 PDF 目录");
+            if (p) this.form.pdf_dir = p;
+          } else {
+            this.errorMessage = "当前为无头浏览器模式，请直接在 PDF 文件夹路径框中粘贴目录路径。";
+          }
+        },
+        async pickOutputDir() {
+          if (window.pywebview?.api?.pick_folder) {
+            const p = await window.pywebview.api.pick_folder("选择输出目录");
+            if (p) this.form.output_dir = p;
+          } else {
+            this.errorMessage = "当前为无头浏览器模式，请直接在输出根目录框中粘贴目录路径。";
+          }
+        },
+        async pickZoteroDb() {
+          if (window.pywebview?.api?.pick_file) {
+            const p = await window.pywebview.api.pick_file("选择 zotero.sqlite", ["SQLite (*.sqlite)", "All (*.*)"]);
+            if (p) this.settingsForm.zotero_db_path = p;
+          } else {
+            this.errorMessage = "当前为无头浏览器模式，请直接粘贴 zotero.sqlite 的绝对路径。";
+          }
+        },
+
+        async runPreview() {
+          this.errorMessage = "";
+          this.previewLoading = true;
+          try {
+            const resp = await fetch("/api/preview", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                input: this.form.input,
+                mode: this.form.mode,
+                single: this.form.single,
+                zotero_collection: this.form.zotero_collection,
+                pdf_dir: this.form.pdf_dir,
+                output_dir: this.form.output_dir,
+                layout: this.form.layout,
+                no_oa: !this.form.enable_oa,
+              }),
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.detail || "预览失败");
+            this.preview = data;
+            this.state.project_dir = data.project_dir;
+            this.selectedPreviewIds = (data.refs || [])
+              .filter((r) => r.status === "verified")
+              .map((r) => r.id);
+            this.step = 2;
+          } catch (e) {
+            this.errorMessage = String(e.message || e);
+          } finally {
+            this.previewLoading = false;
+          }
+        },
+
+        get availablePublishers() {
+          const s = new Set((this.preview.refs || []).map((r) => r.publisher).filter(Boolean));
+          return Array.from(s).sort();
+        },
+
+        get filteredPreviewRefs() {
+          return (this.preview.refs || []).filter((r) => {
+            if (this.filters.publisher && r.publisher !== this.filters.publisher) return false;
+            if (this.filters.kind === "missing" && r.on_disk) return false;
+            if (this.filters.kind === "oa" && !r.oa_available) return false;
+            const yf = (this.filters.year || "").trim();
+            if (yf) {
+              if (yf.includes("-")) {
+                const [lo, hi] = yf.split("-").map((x) => parseInt(x.trim(), 10));
+                if (!isNaN(lo) && r.year < lo) return false;
+                if (!isNaN(hi) && r.year > hi) return false;
+              } else {
+                const y = parseInt(yf, 10);
+                if (!isNaN(y) && r.year !== y) return false;
+              }
+            }
+            return true;
+          });
+        },
+
+        selectAllPreview(checked) {
+          if (checked) {
+            const merged = new Set(this.selectedPreviewIds);
+            this.filteredPreviewRefs.forEach((r) => merged.add(r.id));
+            this.selectedPreviewIds = Array.from(merged);
+          } else {
+            const visible = new Set(this.filteredPreviewRefs.map((r) => r.id));
+            this.selectedPreviewIds = this.selectedPreviewIds.filter((id) => !visible.has(id));
+          }
+        },
+
+        async startRun() {
+          this.errorMessage = "";
+          try {
+            const resp = await fetch("/api/run", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                project_dir: this.preview.project_dir,
+                ref_ids: this.selectedPreviewIds,
+                layout: this.form.layout,
+                zotero_dedup: this.form.zotero_dedup,
+                browser_backend: this.form.browser_backend,
+                download_si: this.form.download_si,
+                no_oa: !this.form.enable_oa,
+                oa_only: this.form.oa_only,
+                auto_mode: this.form.auto_mode,
+                fail_fast: this.form.fail_fast,
+              }),
+            });
+            const data = await resp.json();
+            if (!resp.ok) throw new Error(data.detail || "启动下载失败");
+            this.state.run_state = "running";
+            this.state.project_dir = data.project_dir;
+            this._setRowsForRun(`${data.project_dir || ""}::${data.run_id || ""}`, data.rows);
+            this.step = 3;
+          } catch (e) {
+            this.errorMessage = String(e.message || e);
+          }
+        },
+
+        get sortedRunRows() {
+          return Object.values(this.runRowsMap).sort((a, b) => Number(a.id) - Number(b.id));
+        },
+
+        get progressCounts() {
+          const rows = this.sortedRunRows;
+          let ok = 0, manual = 0, failed = 0, done = 0;
+          rows.forEach((r) => {
+            const st = String(r.pdf_status || "");
+            if (st !== "queued") done += 1;
+            if (st.includes("downloaded") || st.includes("already_exists") || st.includes("manual_resolved")) ok += 1;
+            else if (st.includes("manual_pending")) manual += 1;
+            else if (st.includes("failed")) failed += 1;
+          });
+          return { total: rows.length, done, ok, manual, failed };
+        },
+
+        get progressPercent() {
+          const c = this.progressCounts;
+          return c.total ? Math.round((c.done / c.total) * 100) : 0;
+        },
+
+        get publisherCounts() {
+          const out = {};
+          this.sortedRunRows.forEach((r) => {
+            const pub = r.publisher || "unknown";
+            if (!out[pub]) out[pub] = { total: 0, ok: 0 };
+            out[pub].total += 1;
+            const st = String(r.pdf_status || "");
+            if (st.includes("downloaded") || st.includes("already_exists")) out[pub].ok += 1;
+          });
+          return out;
+        },
+
+        get activeHitlFirstRefId() {
+          const items = this.activeHitl?.items || [];
+          return items.length ? items[0].id : null;
+        },
+
+        statusClass(st) {
+          const s = String(st || "").toLowerCase();
+          if (s.includes("downloaded") || s.includes("already_exists") || s.includes("non_pdf_asset_saved")) return "ok";
+          if (s.includes("manual_pending")) return "warn";
+          if (s.includes("failed")) return "err";
+          return "";
+        },
+
+        async pauseRun() { await fetch("/api/pause", { method: "POST" }); },
+        async resumeRun() { await fetch("/api/resume", { method: "POST" }); },
+        async stopRun() { await fetch("/api/stop", { method: "POST" }); },
+
+        async focusRef(refId) {
+          await fetch(`/api/focus/${refId}`, { method: "POST" });
+        },
+
+        async resolveHitl(requestId, action) {
+          await fetch(`/api/hitl/${requestId}`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action }),
+          });
+          this.activeHitl = null;
+        },
+
+        async markNoSi(doi) {
+          this.errorMessage = "";
+          const resp = await fetch(`/api/mark-no-si/${encodeURIComponent(doi)}`, { method: "POST" });
+          const data = await resp.json().catch(() => ({}));
+          if (resp.ok) {
+            const norm = String(data.doi || doi).toLowerCase();
+            const updated = { ...this.runRowsMap };
+            Object.keys(updated).forEach((k) => {
+              if (String(updated[k]?.doi || "").toLowerCase() === norm) {
+                updated[k] = { ...updated[k], si_status: "not_applicable (verified_no_si)" };
+              }
+            });
+            this.runRowsMap = updated;
+            await this.loadConfig({ syncForm: false });
+          } else {
+            this.errorMessage = data.detail || "标记无 SI 失败";
+          }
+        },
+
+        async retryWithCloak() {
+          this.errorMessage = "";
+          const resp = await fetch("/api/retry", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              project_dir: this.state.project_dir || this.preview.project_dir,
+              browser: "cloak",
+              failed_only: true,
+            }),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (!resp.ok) {
+            this.errorMessage = data.detail || "重试启动失败";
+            return;
+          }
+          if (data.retried_count === 0) {
+            this.logs.push(data.message || "没有需要重试的失败文献");
+            return;
+          }
+          this._setRowsForRun(`${data.project_dir || ""}::${data.run_id || ""}`, data.rows);
+          this.state.run_state = "running";
+        },
+
+        async exportOutputs(formats) {
+          const resp = await fetch("/api/export", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              project_dir: this.state.project_dir || this.preview.project_dir,
+              formats,
+            }),
+          });
+          const data = await resp.json();
+          if (resp.ok) {
+            this.logs.push("导出完成: " + JSON.stringify(data.exported));
+          } else {
+            this.errorMessage = data.detail || "导出失败";
+          }
+        },
+
+        async openPath(path) {
+          this.errorMessage = "";
+          const resp = await fetch("/api/open-path", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ path }),
+          });
+          if (!resp.ok) {
+            const data = await resp.json().catch(() => ({}));
+            this.errorMessage = data.detail || "打开路径失败";
+          }
+        },
+
+        openSettings() {
+          this.syncSettingsForm();
+          this.showSettings = true;
+        },
+
+        async saveSettings() {
+          this.errorMessage = "";
+          const splitLines = (t) => (t || "").split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+          const payload = {
+            crossref: { mailto: this.settingsForm.crossref_mailto.trim() },
+            zotero: {
+              db_path: this.settingsForm.zotero_db_path.trim(),
+              base_attachment_path: this.settingsForm.zotero_base_attachment_path.trim(),
+            },
+            browser: {
+              backend: this.settingsForm.browser_backend,
+              edge_profile_dir: this.settingsForm.edge_profile_dir.trim(),
+              use_default_edge_profile: this.settingsForm.use_default_edge_profile,
+              disable_extensions: this.settingsForm.disable_extensions,
+            },
+            network: {
+              bypass_clash_for_publishers: this.settingsForm.bypass_clash,
+              api_proxy: this.settingsForm.api_proxy.trim() || "auto",
+            },
+            oa: { enabled: this.settingsForm.oa_enabled },
+            institution: { auth_hosts: splitLines(this.settingsForm.auth_hosts_text) },
+            user: { verified_no_si_dois: splitLines(this.settingsForm.verified_no_si_text) },
+          };
+          const resp = await fetch("/api/config", {
+            method: "PUT",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+          });
+          const data = await resp.json().catch(() => ({}));
+          if (resp.ok) {
+            await this.loadConfig({ syncForm: false });
+            this.logs.push("配置已保存到 config.local.toml");
+          } else {
+            this.errorMessage = data.detail || "保存配置失败";
+          }
+        },
+
+        async runDoctor() {
+          this.errorMessage = "";
+          this.doctorLoading = true;
+          try {
+            const resp = await fetch("/api/doctor");
+            const data = await resp.json().catch(() => ({}));
+            if (!resp.ok) {
+              this.errorMessage = data.detail || "环境诊断失败";
+              return;
+            }
+            this.doctorResult = data;
+          } catch (e) {
+            this.errorMessage = "环境诊断请求失败: " + e;
+          } finally {
+            this.doctorLoading = false;
+          }
+        },
+      };
+    }
+  </script>
+</body>
+</html>

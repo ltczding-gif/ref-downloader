@@ -5,6 +5,44 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] — 2026-12-16
+
+Major release refactoring `ref-downloader` into a modular cross-platform Python package (`src/ref_downloader/`) with a unified `refdl` / `python -m ref_downloader` CLI, zero-browser OA fast lane, 9 platform fingerprint adapters, native Mode B batch inputs, read-only Zotero SQLite deduplication, optional campus-network proxy bypass, and a lightweight offline `pywebview` + `FastAPI` desktop GUI.
+
+### Added
+- **Modular `src/ref_downloader/` package & unified CLI**:
+  - Standard `pyproject.toml` packaging with `refdl` console script, `python -m ref_downloader` (`__main__.py`), optional extras (`[gui]`, `[cloak]`, `[dev]`), and 9 subcommands (`run`, `extract`, `validate`, `download`, `retry`, `status`, `export`, `doctor`, `gui`) with `--config` and `--json`.
+  - Portable Agent Skill in `skills/ref-downloader/` with backward-compatible wrappers in `skills/ref-downloader/scripts/`.
+- **Zero-Browser OA Fast Lane (`pipeline/oa_fast_lane.py`)**:
+  - 5-tier resolution (deterministic Tier 0 preprints/Gold OA → OpenAlex batch → Unpaywall → Europe PMC → Semantic Scholar + Crossref TDM) with PyMuPDF page-1/2 DOI & RapidFuzz title verification.
+- **Multi-Source Extraction & Multi-Registry Validation (`pipeline/extract.py`, `pipeline/validate.py`)**:
+  - Cascading extraction (Crossref → OpenAlex → Semantic Scholar → OpenCitations COCI → optional GROBID / local PyMuPDF fallback).
+  - Multi-registry validation (Crossref → OpenAlex → DataCite → `doi.org` CSL-JSON) with JATS XML/HTML entity cleanup.
+- **9 Platform Fingerprint Adapters & Multi-SI Engine (`publishers/`)**:
+  - Silverchair, Atypon/Literatum, ScienceDirect/Cell, SpringerNature, IOPscience, IEEE Xplore, OA/Preprints, OJS/CN, and Generic/Longtail with universal `<meta name="citation_pdf_url">` & JSON-LD discovery and multi-file SI capture (with `Content-Disposition` / `suggested_filename` extension detection).
+- **Optional Local-Proxy / Campus-Network Bypass (`network.py`, `docs/CLASH_BYPASS.md`, `docs/clash/ref-downloader-academic-direct.yaml`)**:
+  - Direct publisher routing (`trust_env=False, proxy=None`, `--proxy-bypass-list`, `NO_PROXY`) across HTTP clients and browser launches while metadata APIs honor `[network].api_proxy`, plus an optional Mihomo/Clash rule-provider snippet.
+- **Cross-Platform Isolated Browser Profile, Lazy Dual-Backend Routing & Crash-Safe Persistence (`browser/session.py`, `state.py`, `events.py`, `pipeline/runner.py`)**:
+  - Defaults to an isolated profile (`%LOCALAPPDATA%\ref-downloader\edge-profile` on Windows, `~/.local/share/ref-downloader/edge-profile` on macOS/Linux) with graceful Playwright Chromium fallback when Microsoft Edge is not installed, cross-publisher round-robin scheduling, per-publisher circuit breakers, lazy Edge ↔ CloakBrowser switching, non-blocking `EventBus`, and SQLite WAL `RunStore` with atomic `.part`/CSV writes.
+- **Native Mode B, Zotero Dedup & Exporters (`pipeline/inputs.py`, `zotero/`, `export/`)**:
+  - Native `.bib`, `.ris`, `.txt`/`.csv` (UTF-8 BOM & SICI DOI safe), `arXiv:`, `PMID:`, `S2:`, `--zotero-collection`, and `--pdf-dir` inputs; read-only Zotero SQLite dedup (`--zotero-dedup none|skip|si-only|link|copy`) with linked `attachments:` base-directory resolution via `prefs.js`; `split-si`/`per-paper`/`flat` layouts; `zotero_import.rdf`, `manifest.bib`, `manifest.ris`, `manifest.json`, and `report.md` exporters.
+- **Optional Lightweight Interactive GUI (`gui/`)**:
+  - `FastAPI` + `SSE` + offline single-file SPA (bundled Alpine.js v3.14.8, EN/中文 toggle, zero CDN requests) inside a `pywebview` window (or `--headless-server`) with live progress, settings drawer, diagnostics, and HITL takeover controls.
+
+### Fixed
+- CLI runs and GUI previews preserve reference IDs when resuming a project. You can append papers in order. Choose a new output directory for a different batch or a reordered list.
+- Zotero deduplication distinguishes additional main PDFs from supplementary files and records paths for reused supplements.
+- Failed-only retries include supplements waiting for manual verification. Automatic runs finish queued supplement retries before closing the browser.
+- The local GUI checks browser request origins and limits accepted host names on the default loopback server.
+- `try_direct_pdf` HTML short-circuit: HTML responses on `.pdf`/`/pdf/` routes fall through cleanly to browser navigation when `allow_navigation=True`.
+- RSC decade URL calculation (`10.1039/c3...` maps `c` → 2010s, `b` → 2000s, `d` → 2020s, `e` → 2030s) and Silverchair hydration polling.
+- CDP capture wait race: `save_from_cdp_pdf_capture` polls through the deadline even when initial `requests` is empty.
+- `JOURNAL_PUBLISHER_MAP` & Crossref `member_id` hijacking: exact normalized journal matching, dot-boundary host detection, and prefix safeguards for preprints and regional platforms.
+- 6 KB HTML truncation & config-driven institution auth: raised HTML snapshot to 120 KB / body text to 16 KB, strict hostname/title auth checks, and zero hardcoded institutional strings.
+- Page-scoped `response` and `download` listeners (eliminating context-level cross-talk) and preserving HITL/auto-retry tabs across navigations.
+- Multi-SI integrity: whitelisted asset extensions, SI error isolation when main PDF succeeds, token-boundary SI filename classification, MDPI `/sN` scoping rejecting bibliography/Scholar links, Elsevier popup/SI hardening, and corrupt/main-PDF SHA256 duplicate rejection.
+- `.gitignore` fix ensuring `src/ref_downloader/export/manifest.py` is tracked while runtime `manifest.json`/`.bib`/`.ris` outputs stay ignored.
+
 ## [0.4.1] — 2026-06-01
 
 Docs-only release. Zero Python source changes; pytest 10/10 still passes.

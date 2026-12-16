@@ -9,7 +9,7 @@ def test_detect_publisher_by_prefix():
     assert detect_publisher("10.1038/nature12345") == "nature"
     assert detect_publisher("10.1016/j.jpowsour.2018.01.068") == "elsevier"
     assert detect_publisher("10.1002/adma.201234567") == "wiley"
-    assert detect_publisher("10.1149/1.3546038") == "ecs"
+    assert detect_publisher("10.1149/1945-7111/ab0001") == "ecs"
     assert detect_publisher("10.1063/1.1234567") == "aip"
     # CCS Chemistry (Chinese Chemical Society) — added in v0.4
     assert detect_publisher("10.31635/ccschem.024.202404123") == "ccs"

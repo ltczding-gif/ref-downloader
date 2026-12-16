@@ -1,34 +1,55 @@
 # Python
 __pycache__/
-*.pyc
-*.pyo
+*.py[cod]
+*$py.class
 *.egg-info/
+.eggs/
+build/
+dist/
 .venv/
 venv/
 .pytest_cache/
 
 # Local config (user-specific, never commit)
 config.local.toml
+*.local.toml
 
-# Runtime artifacts
+# Runtime & download artifacts
 runs/
 *_refs/
 test_smoke/
 events.jsonl
-# Per-project output dirs from extract/validate. The <doi-suffix>/ folder
-# `extract_refs.py` creates relative to cwd doesn't have the `_refs` suffix
-# the wrapper uses, so we catch its contents by filename instead.
+events-fallback.jsonl
+events*.jsonl
 refs_raw.json
 refs_validated.json
+download_report.csv
+postmortem.md
+manifest.json
+manifest.bib
+manifest.ris
+zotero_import.rdf
+report.md
+*.part
+*.crdownload
+*.sqlite
+*.sqlite*
+*.sqlite-wal
+*.sqlite-shm
 
-# Editor
+# Local browser / GUI profiles
+edge-profile/
+webview2/
+
+# Temp scripts & local benchmarks
+temp_*.py
+benchmarks/results/
+benchmarks/*.local.*
+
+# Editor & OS
 .vscode/
 .idea/
 *.swp
 *.swo
 .DS_Store
 Thumbs.db
-
-# Output reports
-download_report.csv
-postmortem.md

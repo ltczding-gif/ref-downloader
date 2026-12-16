@@ -1,4 +1,5 @@
-# Development dependencies (NOT needed for end users running the wrapper).
-# Install with: pip install -r requirements-dev.txt
-
+# Development dependencies (keep synchronized with pyproject.toml [dev])
+-r requirements.txt
 pytest>=7.0
+fastapi>=0.115
+uvicorn>=0.30
