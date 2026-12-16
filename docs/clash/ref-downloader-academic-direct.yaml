@@ -1,0 +1,103 @@
+# Ready-to-import Clash / Mihomo rule-provider payload for academic publishers.
+# Routes academic publisher, CDN, and DOI resolver traffic DIRECT via campus/ISP network
+# instead of through Clash proxy nodes.
+#
+# Usage in Mihomo / Clash Verge Rev:
+#   rule-providers:
+#     ref-downloader-academic-direct:
+#       type: file   # or http
+#       behavior: classical
+#       path: ./rules/ref-downloader-academic-direct.yaml
+#   rules:
+#     - RULE-SET,ref-downloader-academic-direct,DIRECT
+payload:
+  # DOI resolvers
+  - DOMAIN-SUFFIX,doi.org
+  - DOMAIN-SUFFIX,dx.doi.org
+
+  # Elsevier / ScienceDirect / Cell / Lancet / KeAi
+  - DOMAIN-SUFFIX,sciencedirect.com
+  - DOMAIN-SUFFIX,sciencedirectassets.com
+  - DOMAIN-SUFFIX,els-cdn.com
+  - DOMAIN-SUFFIX,elsevier.com
+  - DOMAIN-SUFFIX,linkinghub.elsevier.com
+  - DOMAIN-SUFFIX,cell.com
+  - DOMAIN-SUFFIX,thelancet.com
+  - DOMAIN-SUFFIX,keaipublishing.com
+
+  # ACS / Silverchair
+  - DOMAIN-SUFFIX,acs.org
+  - DOMAIN-SUFFIX,pubs.acs.org
+  - DOMAIN-SUFFIX,silverchair.com
+  - DOMAIN-SUFFIX,silverchair-cdn.com
+
+  # Wiley / Atypon / Literatum
+  - DOMAIN-SUFFIX,wiley.com
+  - DOMAIN-SUFFIX,onlinelibrary.wiley.com
+  - DOMAIN-SUFFIX,literatumonline.com
+
+  # Springer Nature / BMC / Palgrave
+  - DOMAIN-SUFFIX,springer.com
+  - DOMAIN-SUFFIX,link.springer.com
+  - DOMAIN-SUFFIX,static-content.springer.com
+  - DOMAIN-SUFFIX,springernature.com
+  - DOMAIN-SUFFIX,biomedcentral.com
+  - DOMAIN-SUFFIX,nature.com
+
+  # Royal Society of Chemistry & Royal Society
+  - DOMAIN-SUFFIX,rsc.org
+  - DOMAIN-SUFFIX,pubs.rsc.org
+  - DOMAIN-SUFFIX,royalsocietypublishing.org
+
+  # IOP / AIP / APS / IEEE / Optica / SPIE / ASME
+  - DOMAIN-SUFFIX,iop.org
+  - DOMAIN-SUFFIX,iopscience.iop.org
+  - DOMAIN-SUFFIX,aip.org
+  - DOMAIN-SUFFIX,pubs.aip.org
+  - DOMAIN-SUFFIX,aps.org
+  - DOMAIN-SUFFIX,journals.aps.org
+  - DOMAIN-SUFFIX,ieee.org
+  - DOMAIN-SUFFIX,ieeexplore.ieee.org
+  - DOMAIN-SUFFIX,optica.org
+  - DOMAIN-SUFFIX,opg.optica.org
+  - DOMAIN-SUFFIX,spiedigitallibrary.org
+  - DOMAIN-SUFFIX,asme.org
+
+  # AAAS Science / PNAS / OUP / Cambridge / SAGE / T&F / ACM / ASCE / Annual Reviews
+  - DOMAIN-SUFFIX,science.org
+  - DOMAIN-SUFFIX,www.science.org
+  - DOMAIN-SUFFIX,pnas.org
+  - DOMAIN-SUFFIX,oup.com
+  - DOMAIN-SUFFIX,academic.oup.com
+  - DOMAIN-SUFFIX,cambridge.org
+  - DOMAIN-SUFFIX,sagepub.com
+  - DOMAIN-SUFFIX,tandfonline.com
+  - DOMAIN-SUFFIX,acm.org
+  - DOMAIN-SUFFIX,dl.acm.org
+  - DOMAIN-SUFFIX,asce.org
+  - DOMAIN-SUFFIX,ascelibrary.org
+  - DOMAIN-SUFFIX,annualreviews.org
+
+  # Open Access & Preprints
+  - DOMAIN-SUFFIX,mdpi.com
+  - DOMAIN-SUFFIX,mdpi-res.com
+  - DOMAIN-SUFFIX,frontiersin.org
+  - DOMAIN-SUFFIX,plos.org
+  - DOMAIN-SUFFIX,elifesciences.org
+  - DOMAIN-SUFFIX,beilstein-journals.org
+  - DOMAIN-SUFFIX,biorxiv.org
+  - DOMAIN-SUFFIX,medrxiv.org
+  - DOMAIN-SUFFIX,chemrxiv.org
+
+  # Long-tail & Chinese / Asian Academic Platforms
+  - DOMAIN-SUFFIX,degruyter.com
+  - DOMAIN-SUFFIX,worldscientific.com
+  - DOMAIN-SUFFIX,kps.or.kr
+  - DOMAIN-SUFFIX,chinesechemsoc.org
+  - DOMAIN-SUFFIX,scichina.com
+  - DOMAIN-SUFFIX,sciengine.com
+  - DOMAIN-SUFFIX,cnki.net
+  - DOMAIN-SUFFIX,wanfangdata.com.cn
+  - DOMAIN-SUFFIX,sioc-journal.cn
+  - DOMAIN-SUFFIX,magtech.com.cn
+  - DOMAIN-SUFFIX,journal.hep.com.cn

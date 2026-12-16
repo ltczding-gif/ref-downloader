@@ -1,151 +1,130 @@
 #!/usr/bin/env python3
-"""
-Script 1: Extract reference DOIs from a parent paper via Crossref API.
+"""Thin wrapper delegating reference extraction to ``ref_downloader.pipeline.extract``."""
 
-Usage:
-  python extract_refs.py <parent_doi>
+from __future__ import annotations
 
-Example:
-  python extract_refs.py 10.1021/jacs.5c05017
-
-Output:
-  {project_dir}/refs_raw.json
-"""
-
-import sys
-import json
 import argparse
-import urllib.request
-import urllib.error
+import json
+import sys
 from pathlib import Path
-from datetime import datetime
+from typing import Optional
 
-from _config import load_config, user_agent_from, warn_if_placeholder_mailto
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+if len(_SCRIPTS_DIR.parents) > 2:
+    _REPO_SRC = _SCRIPTS_DIR.parents[2] / "src"
+    if _REPO_SRC.is_dir() and str(_REPO_SRC) not in sys.path:
+        sys.path.insert(0, str(_REPO_SRC))
 
-
-API_BASE = "https://api.crossref.org/works"
-
-
-def doi_to_project_name(doi: str) -> str:
-    """Convert DOI to a safe directory name using the suffix after the last '/'."""
-    return doi.split("/")[-1].replace(":", "_").replace("?", "_")
-
-
-def fetch_crossref(doi: str, user_agent: str) -> dict:
-    """Fetch metadata for a single DOI from Crossref API."""
-    url = f"{API_BASE}/{urllib.request.quote(doi, safe='')}"
-    req = urllib.request.Request(url, headers={"User-Agent": user_agent})
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            return json.loads(resp.read())["message"]
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            print(f"  ERROR: DOI not found in Crossref: {doi}")
-            return {}
-        raise
+from _config import load_config, user_agent_from, warn_if_placeholder_mailto  # noqa: E402
+from ref_downloader.models import doi_to_project_name, looks_like_doi  # noqa: E402
+from ref_downloader.pipeline.extract import (  # noqa: E402
+    extract_references as _core_extract_references,
+    fetch_crossref,
+)
+from ref_downloader.pipeline.inputs import resolve_input  # noqa: E402
+from ref_downloader.state import atomic_write_text  # noqa: E402
 
 
-def extract_references(parent_doi: str, user_agent: str) -> dict:
-    """Extract reference list from a parent paper's Crossref entry."""
-    print(f"Fetching parent paper: {parent_doi}")
-    parent = fetch_crossref(parent_doi, user_agent)
-
-    if not parent:
-        print("ERROR: Parent DOI not found in Crossref.")
-        sys.exit(1)
-
-    title = parent.get("title", ["(no title)"])[0]
-    refs_raw = parent.get("reference", [])
-
-    print(f"  Title: {title}")
-    print(f"  References found: {len(refs_raw)}")
-
-    if not refs_raw:
-        print("ERROR: No references found. The publisher may not deposit reference metadata.")
-        sys.exit(1)
-
-    references = []
-    no_doi_count = 0
-    for i, ref in enumerate(refs_raw, 1):
-        doi = ref.get("DOI")
-        if not doi:
-            no_doi_count += 1
-            print(f"  WARNING: ref [{i}] has no DOI — {ref.get('unstructured', '(no info)')[:80]}")
-        references.append({
-            "id": i,
-            "doi": doi,
-            "key": ref.get("key", ""),
-            "unstructured": ref.get("unstructured", ""),
-            "author": ref.get("author", ""),
-            "year": ref.get("year", ""),
-            "journal": ref.get("journal-title", ""),
-            "volume": ref.get("volume", ""),
-            "first_page": ref.get("first-page", ""),
-        })
-
-    print(f"\n  Summary: {len(references)} refs total, "
-          f"{len(references) - no_doi_count} with DOI, {no_doi_count} without DOI")
-
-    return {
-        "parent_doi": parent_doi,
-        "parent_title": title,
-        "extracted_at": datetime.now().isoformat(timespec="seconds"),
-        "total": len(references),
-        "with_doi": len(references) - no_doi_count,
-        "without_doi": no_doi_count,
-        "references": references,
-    }
+__all__ = [
+    "doi_to_project_name",
+    "extract_references",
+    "fetch_crossref",
+    "looks_like_doi",
+    "main",
+    "resolve_input",
+]
 
 
-def main():
-    parser = argparse.ArgumentParser(description="Extract reference DOIs via Crossref.")
-    parser.add_argument("parent_doi", help="Parent paper DOI (e.g. 10.1021/jacs.5c05017)")
-    parser.add_argument(
-        "--yes",
-        action="store_true",
-        help="Non-interactive: overwrite refs_raw.json without asking.",
+def extract_references(
+    parent_doi: str,
+    user_agent: Optional[str] = None,
+    *,
+    pdf_path: Optional[Path] = None,
+    cfg=None,
+) -> dict:
+    return _core_extract_references(
+        parent_doi,
+        user_agent,
+        cfg=cfg,
+        pdf_path=pdf_path,
     )
-    args = parser.parse_args()
 
-    cfg = load_config()
-    warn_if_placeholder_mailto(cfg)
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(description="Extract reference DOIs via multi-source cascade.")
+    parser.add_argument("parent_doi", help="Parent paper DOI (e.g. 10.1021/jacs.5c05017)")
+    parser.add_argument("--config", default="", help="Path to alternate TOML config file.")
+    parser.add_argument("--pdf-path", default="", help="Optional parent PDF path for local/GROBID fallback.")
+    parser.add_argument("--output-dir", default="", help="Optional output project directory override.")
+    parser.add_argument("--yes", action="store_true", help="Non-interactive: overwrite refs_raw.json without asking.")
+    parser.add_argument("--auto", action="store_true", help="Accepted for pipeline flag consistency.")
+    parser.add_argument("--fail-fast", action="store_true", help="Accepted for pipeline flag consistency.")
+    parser.add_argument("--json", action="store_true", help="Emit JSON output.")
+    return parser
+
+
+def main(argv: Optional[list[str]] = None) -> None:
+    args = build_parser().parse_args(argv)
+    config_path = Path(args.config) if args.config else None
+    cfg = load_config(config_path)
+    if not args.json:
+        warn_if_placeholder_mailto(cfg)
     user_agent = user_agent_from(cfg)
 
-    parent_doi = args.parent_doi.strip()
-    project_name = doi_to_project_name(parent_doi)
-    project_dir = Path(project_name)
+    raw_arg = args.parent_doi.strip()
+    pdf_path = Path(args.pdf_path).expanduser() if args.pdf_path else None
+    arg_path = Path(raw_arg).expanduser()
+    if arg_path.is_file() and arg_path.suffix.lower() == ".pdf":
+        zdb = Path(cfg.zotero.db_path).expanduser() if (cfg.zotero.db_path or "").strip() else None
+        parent_doi, default_out_dir, project_name = resolve_input(
+            raw_arg,
+            output_dir_arg=args.output_dir,
+            zotero_db=zdb,
+        )
+        if pdf_path is None:
+            pdf_path = arg_path.resolve()
+        project_dir = Path(args.output_dir).expanduser() if args.output_dir else (default_out_dir / project_name)
+    else:
+        parent_doi = raw_arg
+        project_name = doi_to_project_name(parent_doi)
+        project_dir = Path(args.output_dir).expanduser() if args.output_dir else Path(project_name)
     output_path = project_dir / "refs_raw.json"
 
-    # Incremental: check if output already exists
-    if output_path.exists():
-        if args.yes:
-            print(f"WARNING: {output_path} exists; --yes given, overwriting.")
-        elif not sys.stdin.isatty():
-            print(
-                f"ERROR: {output_path} exists and stdin is not a TTY; "
-                "refusing to overwrite. Pass --yes to force."
+    if output_path.exists() and not args.yes:
+        if args.json or not sys.stdin.isatty():
+            msg = f"ERROR: {output_path} exists; pass --yes to force overwrite."
+            if args.json:
+                print(json.dumps({"ok": False, "error": msg}))
+            else:
+                print(msg, file=sys.stderr)
+            raise SystemExit(2)
+        answer = input(f"{output_path} already exists. Overwrite? [y/N] ").strip().lower()
+        if answer != "y":
+            raise SystemExit(0)
+
+    project_dir.mkdir(parents=True, exist_ok=True)
+    result = extract_references(parent_doi, user_agent, pdf_path=pdf_path, cfg=cfg)
+    atomic_write_text(output_path, json.dumps(result, ensure_ascii=False, indent=2) + "\n")
+
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "project_dir": str(project_dir),
+                    "raw_path": str(output_path),
+                    "total": result.get("total", 0),
+                    "with_doi": result.get("with_doi", 0),
+                    "without_doi": result.get("without_doi", 0),
+                },
+                ensure_ascii=False,
+                indent=2,
             )
-            sys.exit(2)
-        else:
-            print(f"WARNING: {output_path} already exists.")
-            answer = input("  Overwrite? [y/N] ").strip().lower()
-            if answer != "y":
-                print("Aborted.")
-                sys.exit(0)
-
-    # Create project directory
-    project_dir.mkdir(exist_ok=True)
-    print(f"Project directory: {project_dir}/\n")
-
-    # Extract
-    result = extract_references(parent_doi, user_agent)
-
-    # Save
-    with open(output_path, "w", encoding="utf-8") as f:
-        json.dump(result, f, ensure_ascii=False, indent=2)
-
-    print(f"\n✓ Saved to {output_path}")
-    print(f"  Next step: python validate_refs.py {project_name}")
+        )
+    else:
+        print(f"Saved {result.get('total', 0)} references to {output_path}")
 
 
 if __name__ == "__main__":

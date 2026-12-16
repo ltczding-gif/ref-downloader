@@ -1,134 +1,50 @@
 #!/usr/bin/env python3
-"""
-Single-entry wrapper for the ref-downloader skill.
-
-Primary use:
-  python run_ref_downloader.py <doi_or_pdf_path> [--output-dir PATH]
-
-Behavior:
-- DOI input: defaults OUTPUT_DIR to "<cwd>/<project_name>_refs" unless overridden
-- PDF input: defaults OUTPUT_DIR to "<pdf_dir>/<pdf_stem>_refs" unless overridden
-- Runs extract_refs.py -> validate_refs.py -> download_refs.py in sequence
-- Performs a narrow cleanup pass in OUTPUT_DIR root after the pipeline finishes
-"""
+"""Single-entry thin wrapper delegating full pipeline runs to ``ref_downloader``."""
 
 from __future__ import annotations
 
 import argparse
-import os
-import re
-import shutil
-import sqlite3
-import subprocess
+import asyncio
+import json
 import sys
-import tempfile
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import Optional
 
-from _config import load_config, warn_if_placeholder_mailto
+_SCRIPTS_DIR = Path(__file__).resolve().parent
+if str(_SCRIPTS_DIR) not in sys.path:
+    sys.path.insert(0, str(_SCRIPTS_DIR))
+if len(_SCRIPTS_DIR.parents) > 2:
+    _REPO_SRC = _SCRIPTS_DIR.parents[2] / "src"
+    if _REPO_SRC.is_dir() and str(_REPO_SRC) not in sys.path:
+        sys.path.insert(0, str(_REPO_SRC))
 
+from _config import load_config, user_agent_from, warn_if_placeholder_mailto  # noqa: E402
+from ref_downloader.config import is_fail_fast_env  # noqa: E402
+from ref_downloader.models import (  # noqa: E402
+    RunConfig,
+    doi_to_project_name,
+    looks_like_doi,
+)
+from ref_downloader.pipeline.extract import extract_references  # noqa: E402
+from ref_downloader.pipeline.inputs import (  # noqa: E402
+    resolve_batch_inputs,
+    resolve_doi_from_pdf_text,
+    resolve_doi_from_zotero,
+    resolve_input,
+)
+from ref_downloader.pipeline.runner import RunController  # noqa: E402
+from ref_downloader.pipeline.validate import validate_references  # noqa: E402
+from ref_downloader.state import atomic_write_text  # noqa: E402
 
-SCRIPTS_DIR = Path(__file__).resolve().parent
+SCRIPTS_DIR = _SCRIPTS_DIR
 LEGACY_ROOT_FILENAMES = (
     "fetch_refs.py",
     "fetch_refs_playwright.py",
     "fetch_refs_v2.py",
 )
 SEVEN_DAYS_SECONDS = 7 * 24 * 60 * 60
-DOI_RE = re.compile(r"10\.\d{4,9}/[^\s\"<>]+")
-
-
-def looks_like_doi(value: str) -> bool:
-    return value.strip().startswith("10.")
-
-
-def doi_to_project_name(doi: str) -> str:
-    suffix = doi.split("/")[-1]
-    return re.sub(r'[<>:"/\\|?*]+', "_", suffix).strip(" .") or "unnamed_project"
-
-
-def resolve_doi_from_zotero(pdf_path: Path, zotero_db: Path) -> str:
-    if not zotero_db or not zotero_db.exists():
-        return ""
-    tmp_db = Path(tempfile.mktemp(suffix=".sqlite"))
-    try:
-        shutil.copy2(zotero_db, tmp_db)
-        conn = sqlite3.connect(tmp_db)
-        try:
-            row = conn.execute(
-                """
-                SELECT dv.value
-                FROM itemData id
-                JOIN fields f ON id.fieldID = f.fieldID
-                JOIN itemDataValues dv ON id.valueID = dv.valueID
-                WHERE f.fieldName = 'DOI'
-                  AND id.itemID IN (
-                      SELECT parentItemID FROM itemAttachments
-                      WHERE path LIKE ?
-                  )
-                LIMIT 1
-                """,
-                (f"%{pdf_path.name}%",),
-            ).fetchone()
-        finally:
-            conn.close()
-        return (row[0] or "").strip() if row else ""
-    except Exception:
-        return ""
-    finally:
-        try:
-            tmp_db.unlink(missing_ok=True)
-        except Exception:
-            pass
-
-
-def resolve_doi_from_pdf_text(pdf_path: Path) -> str:
-    try:
-        import fitz  # type: ignore
-    except Exception:
-        return ""
-    try:
-        doc = fitz.open(pdf_path)
-        try:
-            text = "".join(doc[i].get_text() for i in range(min(3, len(doc))))
-        finally:
-            doc.close()
-        match = DOI_RE.search(text)
-        return match.group(0).rstrip(".,;)") if match else ""
-    except Exception:
-        return ""
-
-
-def resolve_input(input_value: str, output_dir_arg: str, zotero_db: Path) -> tuple[str, Path, str]:
-    raw = input_value.strip()
-    if looks_like_doi(raw):
-        doi = raw
-        project_name = doi_to_project_name(doi)
-        output_dir = Path(output_dir_arg).expanduser().resolve() if output_dir_arg else (Path.cwd() / f"{project_name}_refs")
-        return doi, output_dir, project_name
-
-    pdf_path = Path(raw).expanduser().resolve()
-    if not pdf_path.exists() or pdf_path.suffix.lower() != ".pdf":
-        raise SystemExit(f"ERROR: Input is neither a DOI nor an existing PDF path:\n  {raw}")
-
-    doi = resolve_doi_from_zotero(pdf_path, zotero_db) or resolve_doi_from_pdf_text(pdf_path)
-    if not doi:
-        raise SystemExit(
-            "ERROR: Unable to resolve DOI automatically from the PDF.\n"
-            "Please rerun with a DOI directly, or provide a PDF that exists in Zotero with DOI metadata."
-        )
-
-    project_name = doi_to_project_name(doi)
-    output_dir = Path(output_dir_arg).expanduser().resolve() if output_dir_arg else (pdf_path.parent / f"{pdf_path.stem}_refs")
-    return doi, output_dir, project_name
-
-
-def run_step(script_name: str, args: list[str], cwd: Path) -> None:
-    cmd = [sys.executable, str(SCRIPTS_DIR / script_name), *args]
-    print(f"\n>>> Running: {' '.join(cmd)}")
-    print(f"    cwd: {cwd}")
-    subprocess.run(cmd, cwd=str(cwd), check=True)
 
 
 def cleanup_output_dir_root(output_dir: Path) -> None:
@@ -140,84 +56,150 @@ def cleanup_output_dir_root(output_dir: Path) -> None:
     now = time.time()
     for path in output_dir.glob("*.log"):
         try:
-            if not path.is_file():
-                continue
-            age = now - path.stat().st_mtime
-            if age > SEVEN_DAYS_SECONDS:
+            if path.is_file() and (now - path.stat().st_mtime) > SEVEN_DAYS_SECONDS:
                 path.unlink()
         except Exception:
             continue
 
 
-def parse_args() -> argparse.Namespace:
+def parse_args(argv: Optional[list[str]] = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(
-        description="Run the full ref-downloader pipeline from a DOI or a parent PDF path.",
+        description="Run the full ref-downloader pipeline from a DOI, PDF path, or Mode B input.",
     )
-    parser.add_argument("input", help="DOI string or local PDF path")
-    parser.add_argument(
-        "--output-dir",
-        default="",
-        help="Override OUTPUT_DIR. By default: DOI -> <cwd>/<project_name>_refs, PDF -> sibling <pdf_stem>_refs",
-    )
-    parser.add_argument(
-        "--config",
-        default="",
-        help="Path to alternate TOML config file (overrides config.local.toml).",
-    )
-    parser.add_argument(
-        "--yes",
-        action="store_true",
-        help="Non-interactive mode: assume yes to overwrite prompts. Use for CI / batch runs.",
-    )
-    parser.add_argument(
-        "--auto",
-        action="store_true",
-        help="Forward to download_refs.py: skip the 'press Enter to confirm Edge is closed' prompt and use shorter challenge wait. Pairs naturally with --yes for fully unattended runs.",
-    )
-    return parser.parse_args()
+    parser.add_argument("input", help="DOI string, local PDF path, .bib/.ris/.txt/.csv, or query")
+    parser.add_argument("--output-dir", default="", help="Override OUTPUT_DIR.")
+    parser.add_argument("--config", default="", help="Path to alternate TOML config file.")
+    parser.add_argument("--mode", choices=["auto", "a", "b"], default="auto")
+    parser.add_argument("--single", action="store_true")
+    parser.add_argument("--layout", choices=["split-si", "per-paper", "flat"], default=None)
+    parser.add_argument("--zotero-dedup", choices=["none", "skip", "si-only", "link", "copy"], default="none")
+    parser.add_argument("--browser", choices=["auto", "edge", "cloak"], default=None)
+    parser.add_argument("--oa-only", action="store_true")
+    parser.add_argument("--main-only", action="store_true")
+    parser.add_argument("--si-only", action="store_true")
+    parser.add_argument("--no-si", action="store_true")
+    parser.add_argument("--no-oa", action="store_true")
+    parser.add_argument("--yes", action="store_true", help="Non-interactive: overwrite refs_raw.json.")
+    parser.add_argument("--auto", action="store_true", help="Non-interactive auto mode with async retry queue.")
+    parser.add_argument("--fail-fast", action="store_true", help="Stop after first actionable unresolved ref.")
+    parser.add_argument("--json", action="store_true", help="Emit JSON output.")
+    return parser.parse_args(argv)
 
 
-def main() -> None:
-    args = parse_args()
-
+def main(argv: Optional[list[str]] = None) -> None:
+    args = parse_args(argv)
     config_path = Path(args.config) if args.config else None
     cfg = load_config(config_path)
-    warn_if_placeholder_mailto(cfg)
+    if args.no_oa:
+        cfg = replace(cfg, oa=replace(cfg.oa, enabled=False))
 
-    zotero_db = Path(cfg.zotero.db_path).expanduser() if cfg.zotero.db_path else Path("")
-    doi, output_dir, project_name = resolve_input(args.input, args.output_dir, zotero_db)
-    output_dir.mkdir(parents=True, exist_ok=True)
+    if not args.json:
+        warn_if_placeholder_mailto(cfg)
 
-    project_dir = output_dir / project_name
-    raw_path = project_dir / "refs_raw.json"
-
-    print("=== Ref Downloader Wrapper ===")
-    print(f"DOI:         {doi}")
-    print(f"OUTPUT_DIR:  {output_dir}")
-    print(f"PROJECT:     {project_name}")
-    print(f"Python:      {sys.executable}")
-    if cfg.source_files:
-        print(f"Config:      {' + '.join(cfg.source_files)}")
-
-    extract_extra_args = ["--yes"] if args.yes else []
-    download_extra_args = ["--auto"] if args.auto else []
-
-    if raw_path.exists():
-        print(f"\n>>> Reusing existing raw refs: {raw_path}")
+    resolved = resolve_batch_inputs(
+        args.input,
+        mode=args.mode,
+        single=args.single,
+        cfg=cfg,
+    )
+    project_name = resolved["project_name"]
+    if args.output_dir:
+        output_dir = Path(args.output_dir).expanduser().resolve()
+    elif resolved.get("pdf_path") is not None:
+        pdf_p = Path(resolved["pdf_path"])
+        output_dir = pdf_p.parent / f"{pdf_p.stem}_refs"
     else:
-        run_step("extract_refs.py", [doi, *extract_extra_args], output_dir)
+        output_dir = Path.cwd() / f"{project_name}_refs"
 
-    run_step("validate_refs.py", [project_name], output_dir)
-    run_step("download_refs.py", [project_name, *download_extra_args], output_dir)
+    output_dir.mkdir(parents=True, exist_ok=True)
+    project_dir = output_dir / project_name
+    project_dir.mkdir(parents=True, exist_ok=True)
 
+    raw_path = project_dir / "refs_raw.json"
+    validated_path = project_dir / "refs_validated.json"
+
+    if raw_path.exists() and not args.yes:
+        raw_data = json.loads(raw_path.read_text(encoding="utf-8"))
+    else:
+        if resolved["mode"] == "b":
+            raw_data = resolved["refs_raw"]
+        else:
+            raw_data = extract_references(
+                resolved["parent_doi"],
+                user_agent_from(cfg),
+                cfg=cfg,
+                pdf_path=resolved.get("pdf_path"),
+            )
+        atomic_write_text(raw_path, json.dumps(raw_data, ensure_ascii=False, indent=2) + "\n")
+
+    existing_val = json.loads(validated_path.read_text(encoding="utf-8")) if validated_path.exists() else None
+    val_data = validate_references(
+        raw_data,
+        cfg=cfg,
+        existing_validated=existing_val,
+        enrich_oa=(not args.no_oa) and cfg.oa.enabled,
+    )
+    atomic_write_text(validated_path, json.dumps(val_data, ensure_ascii=False, indent=2) + "\n")
+
+    refs = val_data.get("references", []) or []
+    layout = args.layout or cfg.output.default_layout
+    download_si = cfg.output.download_si and not args.no_si and not args.main_only
+    backend = args.browser or cfg.browser.backend
+
+    run_cfg = RunConfig(
+        layout=layout,  # type: ignore[arg-type]
+        auto_mode=bool(args.auto),
+        fail_fast=bool(args.fail_fast) or is_fail_fast_env(),
+        oa_only=bool(args.oa_only),
+        main_only=bool(args.main_only),
+        si_only=bool(args.si_only),
+        zotero_dedup=args.zotero_dedup,  # type: ignore[arg-type]
+        browser_backend=backend,  # type: ignore[arg-type]
+        download_si=download_si,
+    )
+
+    if sys.platform == "win32":
+        try:
+            asyncio.set_event_loop_policy(asyncio.WindowsProactorEventLoopPolicy())
+        except Exception:
+            pass
+
+    controller = RunController(project_dir, refs, cfg=cfg, run_config=run_cfg)
+    result = asyncio.run(controller.run())
     cleanup_output_dir_root(output_dir)
-    print("\n✓ Wrapper finished.")
-    print(f"  Project dir : {project_dir}")
-    print(f"  Run artifacts: {output_dir / 'runs'}")
 
+    if args.json:
+        print(
+            json.dumps(
+                {
+                    "ok": True,
+                    "mode": resolved["mode"],
+                    "output_dir": str(output_dir),
+                    "project_dir": str(project_dir),
+                    **result,
+                },
+                ensure_ascii=False,
+                indent=2,
+                default=str,
+            )
+        )
+    else:
+        print("\n[OK] Wrapper finished.")
+        print(f"  Project dir : {project_dir}")
+        print(f"  Run artifacts: {project_dir / 'runs'}")
+
+
+__all__ = [
+    "cleanup_output_dir_root",
+    "doi_to_project_name",
+    "extract_references",
+    "looks_like_doi",
+    "main",
+    "parse_args",
+    "resolve_doi_from_pdf_text",
+    "resolve_doi_from_zotero",
+    "resolve_input",
+]
 
 if __name__ == "__main__":
-    try:
-        main()
-    except subprocess.CalledProcessError as e:
-        raise SystemExit(e.returncode)
+    main()

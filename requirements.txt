@@ -1,9 +1,8 @@
-# Required runtime
+# Core runtime dependencies (keep synchronized with pyproject.toml)
 playwright>=1.40
-
-# Optional. Used for DOI extraction from PDF text when:
-#   - Input is a PDF, AND
-#   - [zotero].db_path is not configured / Zotero lookup returned empty
-# If you only feed DOIs, or your PDFs are all in Zotero with DOI metadata,
-# skip this. Comment out the next line in that case.
 pymupdf>=1.23
+httpx>=0.27
+beautifulsoup4>=4.12
+lxml>=5.0
+bibtexparser>=1.4,<2
+RapidFuzz>=3.0

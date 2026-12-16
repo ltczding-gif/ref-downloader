@@ -1,3 +1,5 @@
+> **Historical design note (v0.4.1)**: This document records the original v0.4.1 runbook-only Mode B design. As of **v0.5.0**, Mode B is natively implemented in Python (`src/ref_downloader/pipeline/inputs.py`) and exposed directly through `refdl run` / `refdl extract`.
+
 # Mode B — Custom Batch Download (Design, v2)
 
 **Date**: 2026-05-28

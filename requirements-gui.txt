@@ -1,0 +1,5 @@
+# Optional lightweight GUI dependencies (keep synchronized with pyproject.toml [gui])
+-r requirements.txt
+fastapi>=0.115
+uvicorn>=0.30
+pywebview>=5.0

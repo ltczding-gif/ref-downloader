@@ -1,0 +1,76 @@
+[build-system]
+requires = ["setuptools>=61.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ref-downloader"
+version = "0.5.0"
+description = "Academic reference extractor, validator, OA fast-lane fetcher, and browser-assisted PDF/SI downloader"
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "ref-downloader contributors" }]
+keywords = [
+    "academic",
+    "bibliography",
+    "references",
+    "doi",
+    "crossref",
+    "openalex",
+    "zotero",
+    "pdf",
+    "open-access",
+    "playwright",
+]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Environment :: Console",
+    "Intended Audience :: Science/Research",
+    "License :: OSI Approved :: MIT License",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Topic :: Scientific/Engineering",
+    "Topic :: Utilities",
+]
+dependencies = [
+    "playwright>=1.40",
+    "pymupdf>=1.23",
+    "httpx>=0.27",
+    "beautifulsoup4>=4.12",
+    "lxml>=5.0",
+    "bibtexparser>=1.4,<2",
+    "RapidFuzz>=3.0",
+]
+
+[project.optional-dependencies]
+gui = [
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+    "pywebview>=5.0",
+]
+cloak = [
+    "cloakbrowser>=0.1",
+]
+dev = [
+    "pytest>=7.0",
+    "fastapi>=0.115",
+    "uvicorn>=0.30",
+]
+
+[project.urls]
+Homepage = "https://github.com/ltczding-gif/ref-downloader"
+Repository = "https://github.com/ltczding-gif/ref-downloader"
+Issues = "https://github.com/ltczding-gif/ref-downloader/issues"
+Changelog = "https://github.com/ltczding-gif/ref-downloader/blob/main/CHANGELOG.md"
+
+[project.scripts]
+refdl = "ref_downloader.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"ref_downloader.gui" = ["static/*"]
